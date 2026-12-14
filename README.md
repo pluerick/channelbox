@@ -1,5 +1,22 @@
 # ChannelBox standalone — 0.5.17
 
+## Install on a new Raspberry Pi (one command)
+
+1. Flash **Raspberry Pi OS Lite (64-bit)** with Raspberry Pi Imager. In OS
+   customisation set the username `channelbox`, your password, Wi-Fi (optional),
+   and enable SSH.
+2. Boot the Pi, SSH in, and run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/pluerick/channelbox/main/install.sh | bash -s -- --reboot
+```
+
+That downloads the latest code, installs everything (Node 22, mpv, rclone,
+services), and reboots once so the HDMI/IR boot settings apply. Leave off
+`-s -- --reboot` to skip the automatic reboot. Run the same command again any
+time to update. If no Wi-Fi is configured, the Pi starts a `ChannelBox-XXXX`
+setup hotspot (see **NEW-DEVICE.md**).
+
 The Pi Zero 2 W runs its own library, schedules, phone interface, GPIO/IR
 controls, and native mpv playback. The gaming PC and Docker container are no
 longer part of playback. USB and SD-card libraries work without a network;
