@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {seedDevelopment} from '../scripts/seed-dev.mjs';
+import {CredentialVault} from '../src/secrets.mjs';
+
+test('DEV imports the library and re-protects share credentials without changing production',async t=>{
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'channelbox-dev-test-'));
+  t.after(()=>{assert.ok(path.resolve(directory).startsWith(path.resolve(os.tmpdir())+path.sep));fs.rmSync(directory,{recursive:true,force:true});});
+  const source=path.join(directory,'production'),dest=path.join(directory,'dev');fs.mkdirSync(source);
+  const state={secret:'production-browser-key',deviceToken:'production-device-key',pairingCode:'production-code',ir:{enabled:true},settings:{zipCode:'78641'},library:{sources:[{id:'share',type:'smb',path:'smb://nas/Media',approved:true},{id:'demo',path:'/data/demo',approved:true}],items:[{id:'movie',sourceId:'share',path:'Movie.mkv',duration:100,codec:'h264'},{id:'sample',sourceId:'demo',path:'/data/demo/a.mp4',duration:100,codec:'h264'}]}};
+  const original=JSON.stringify(state);fs.writeFileSync(path.join(source,'state.json'),original);
+  const sourceVault=new CredentialVault(source,{platform:'linux'});await sourceVault.set('share','test-share-password');
+  const originalVault=fs.readFileSync(sourceVault.file,'utf8');
+  const protect=async(mode,plain)=>{assert.equal(mode,'Protect');return Buffer.from('protected:'+plain.toString('base64'));};
+  const result=await seedDevelopment(source,dest,{vaultFactory:dir=>new CredentialVault(dir,{platform:'win32',protect})});
+  assert.equal(result.credentials,1);assert.equal(result.warnings,0);
+  const dev=JSON.parse(fs.readFileSync(path.join(dest,'state.json'),'utf8'));
+  assert.equal(dev.power,true);assert.equal(dev.settings.fullscreen,false);assert.equal(dev.settings.zipCode,'78641');
+  for(const key of ['secret','deviceToken','pairingCode','ir','schedule'])assert.equal(dev[key],undefined);
+  assert.equal(dev.library.sources[1].path,path.join(source,'demo'));assert.equal(dev.library.items[1].path,path.join(source,'demo','a.mp4'));
+  const protectedRecord=JSON.parse(fs.readFileSync(path.join(dest,'private','credentials.json'),'utf8'));
+  assert.equal(protectedRecord.share.format,'dpapi');assert.ok(!JSON.stringify(dev).includes('test-share-password'));
+  assert.equal(fs.readFileSync(path.join(source,'state.json'),'utf8'),original);assert.equal(fs.readFileSync(sourceVault.file,'utf8'),originalVault);
+  dev.power=false;fs.writeFileSync(path.join(dest,'state.json'),JSON.stringify(dev));
+  assert.equal((await seedDevelopment(source,dest)).created,false);assert.equal(JSON.parse(fs.readFileSync(path.join(dest,'state.json'))).power,false);
+  await assert.rejects(seedDevelopment(source,source),/own directory/);
+});

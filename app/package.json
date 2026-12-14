@@ -1,0 +1,13 @@
+{
+  "name": "channelbox",
+  "version": "0.5.17",
+  "private": true,
+  "type": "module",
+  "description": "Standalone H.264 channel surfing for Raspberry Pi and Windows",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "demo": "node scripts/make-demo.mjs"
+  }
+}

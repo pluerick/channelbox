@@ -1,0 +1,180 @@
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+import urllib.error
+import urllib.request
+
+MODULE = Path(__file__).resolve().parents[1] / 'pi/guide_stream.py'
+sys.path.insert(0, str(MODULE.parent))
+spec = importlib.util.spec_from_file_location('channelbox_guide_stream', MODULE)
+guide_stream = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guide_stream)
+
+
+class FakeCanvas:
+    def __init__(self):
+        self.renders = []
+        self.closed = False
+
+    def measure_text(self, size, value):
+        return len(str(value or '')) * 12, size
+
+    def render_yuv420p(self, w, h, draw_fn):
+        texts = []
+        rects = []
+
+        def fill_rect(x, y, rw, rh, rgb):
+            rects.append((x, y, rw, rh, rgb))
+
+        def draw_text(x, y, size, value, rgb, clip=None):
+            texts.append(str(value))
+
+        draw_fn(fill_rect, draw_text)
+        tag = (w, h, tuple(texts[:2]))
+        self.renders.append(tag)
+        # Deterministic pixel byte derived from first text string so tests can verify
+        # exact row placement, header blit, and ticker horizontal slice motion.
+        y_val = (sum(ord(ch) for ch in (texts[0] if texts else 'bg')) % 200) + 16
+        u_val = (len(rects) * 17) % 240
+        v_val = (len(texts) * 29) % 240
+        y_bytes = bytes([y_val]) * (w * h)
+        if w > guide_stream.WIDTH and h == guide_stream.TICKER_H:
+            # Put a bright stripe inside the headline text region of the ticker strip
+            # so horizontal slice offset changes the rendered header window.
+            buf = bytearray(y_bytes)
+            for ry in range(h):
+                row_off = ry * w
+                for rx in range(guide_stream.CLIP_W, min(w, guide_stream.CLIP_W + 40)):
+                    buf[row_off + rx] = 240
+            y_bytes = bytes(buf)
+        cw, ch = w // 2, h // 2
+        return y_bytes, bytes([u_val]) * (cw * ch), bytes([v_val]) * (cw * ch)
+
+    def close(self):
+        self.closed = True
+
+
+class GuideStreamTests(unittest.TestCase):
+    def test_program_cells_rounding_short_episodes_and_fallbacks(self):
+        cells = guide_stream.program_cells(
+            {'kind': 'video', 'programs': [
+                {'title': 'Movie', 'startsAt': 0, 'endsAt': 44 * 60000},
+                {'title': 'Next', 'startsAt': 44 * 60000, 'endsAt': 120 * 60000},
+            ]},
+            0,
+        )
+        self.assertEqual(len(cells), 2)
+        self.assertEqual((cells[0]['a'], cells[0]['b']), (0.0, 1.0))
+        self.assertEqual((cells[1]['a'], cells[1]['b']), (1.0, 3.0))
+
+        short_progs = [{'title': f'Episode {i}', 'startsAt': i * 600000, 'endsAt': (i + 1) * 600000} for i in range(9)]
+        short_cells = guide_stream.program_cells({'kind': 'video', 'programs': short_progs}, 0)
+        self.assertEqual(len(short_cells), 9)
+        self.assertAlmostEqual(sum(c['b'] - c['a'] for c in short_cells), 3.0, places=5)
+
+        empty_cells = guide_stream.program_cells({'kind': 'empty'}, 0)
+        self.assertEqual(empty_cells, [{'a': 0.0, 'b': 3.0, 'title': 'NO PROGRAM'}])
+
+        gap_cells = guide_stream.program_cells(
+            {'kind': 'video', 'programs': [{'title': 'Bad', 'startsAt': float('nan'), 'endsAt': 100}]},
+            0,
+        )
+        self.assertEqual(len(gap_cells), 1)
+        self.assertEqual(gap_cells[0]['title'], 'Schedule unavailable')
+
+    def test_renderer_caches_rows_bounds_lru_and_outputs_exact_yuv420p_across_shifts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            guide_file = Path(directory) / 'guide.json'
+            now = 1800000000000
+            snapshot = {
+                'now': now,
+                'clock': '3:12 PM',
+                'headers': ['3:00 PM', '3:30 PM', '4:00 PM'],
+                'scroll': {'startedAt': now, 'offsetRows': 0, 'pixelsPerSecond': 22},
+                'online': {
+                    'weather': [{'label': 'TODAY', 'high': 72, 'low': 50, 'condition': 'Clear'}],
+                    'location': 'Austin',
+                    'zipCode': '78701',
+                    'headlines': ['Breaking local headline story for ticker width check'],
+                },
+                'channels': [
+                    {'channel': i + 1, 'kind': 'video', 'title': f'Show {i}',
+                     'programs': [{'title': f'Show {i}', 'startsAt': now - 1800000, 'endsAt': now + 5400000}]}
+                    for i in range(40)
+                ],
+            }
+            guide_file.write_text(json.dumps(snapshot), encoding='utf-8')
+            canvas = FakeCanvas()
+            renderer = guide_stream.GuideRenderer(guide_file, canvas=canvas)
+
+            # Verify multiple sub-row scroll shifts produce exact YUV420P buffer dimensions and reuse row cache.
+            for ms_offset in (0, 50, 1500, 3050):
+                planes = renderer.render_frame(now + ms_offset, tick=ms_offset / 1000.0)
+                self.assertIsNotNone(planes)
+                fy, fu, fv = planes
+                self.assertEqual(len(fy), guide_stream.WIDTH * guide_stream.HEIGHT)
+                self.assertEqual(len(fu), (guide_stream.WIDTH // 2) * (guide_stream.HEIGHT // 2))
+                self.assertEqual(len(fv), (guide_stream.WIDTH // 2) * (guide_stream.HEIGHT // 2))
+                self.assertEqual(len(fy) + len(fu) + len(fv), guide_stream.FRAME_SIZE)
+
+            # Frame 1 (50ms -> scroll 1px) must NOT re-render header, ticker, or already cached rows.
+            render_count_before = len(canvas.renders)
+            renderer.render_frame(now + 60, tick=0.06)
+            self.assertEqual(len(canvas.renders), render_count_before)
+
+            # Scroll through >20 rows and ensure LRU cache never exceeds ROW_CACHE_LIMIT (16).
+            for sec in range(4, 90, 3):
+                renderer.render_frame(now + sec * 1000, tick=float(sec))
+                self.assertLessEqual(len(renderer.row_cache), guide_stream.ROW_CACHE_LIMIT)
+
+            # Advancing past half-hour boundary invalidates cached_start and clears stale rows.
+            prev_start = renderer.cached_start
+            renderer.render_frame(now + guide_stream.HALF_HOUR_MS + 1000, tick=1801.0)
+            self.assertNotEqual(renderer.cached_start, prev_start)
+            renderer.close()
+
+    def test_loopback_stream_server_serves_frames_rejects_bad_paths_and_deactivates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            guide_file = Path(directory) / 'guide.json'
+            now = 1800000000000
+            guide_file.write_text(json.dumps({
+                'now': now, 'clock': '3:12 PM', 'headers': ['3:00 PM', '3:30 PM', '4:00 PM'],
+                'scroll': {'startedAt': now, 'offsetRows': 2, 'pixelsPerSecond': 22},
+                'channels': [{'channel': 1, 'kind': 'video', 'title': 'Show 1',
+                              'programs': [{'title': 'Show 1', 'startsAt': now - 1000, 'endsAt': now + 3600000}]}],
+            }), encoding='utf-8')
+            created = []
+
+            def factory():
+                c = FakeCanvas()
+                created.append(c)
+                return c
+
+            srv = guide_stream.GuideStreamServer(canvas_factory=factory, max_frames=3)
+            try:
+                url = srv.activate(guide_file)
+                self.assertTrue(url.startswith('http://127.0.0.1:'))
+                with urllib.request.urlopen(url, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    data = resp.read()
+                self.assertEqual(len(data), 3 * guide_stream.FRAME_SIZE)
+
+                bad_url = f'http://127.0.0.1:{srv.port}/wrong/guide.raw'
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(bad_url, timeout=5)
+                self.assertEqual(ctx.exception.code, 404)
+
+                srv.deactivate()
+                with self.assertRaises(urllib.error.HTTPError) as ctx2:
+                    urllib.request.urlopen(url, timeout=5)
+                self.assertEqual(ctx2.exception.code, 503)
+                self.assertTrue(all(c.closed for c in created))
+            finally:
+                srv.close()
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#171e1d"><title>ChannelBox</title><link rel="stylesheet" href="/style.css?v=0.5.17"><script src="/app.js?v=0.5.17" defer></script><script src="/storage.js?v=0.5.17" defer></script></head>
+<body>
+  <div id="pairing" class="modal" hidden><form id="pair-form" class="pair-card"><div class="brand-mark">cb<span>•</span></div><h1>Pair your remote.</h1><p>Enter the pairing code shown on the computer running ChannelBox.</p><label for="pair-code">Pairing code</label><input id="pair-code" autocomplete="off" required><button class="primary">Connect remote</button><p id="pair-error" role="alert"></p></form></div>
+  <div class="shell">
+    <header><a class="brand" href="/"><span class="brand-mark">cb<span>•</span></span><span>ChannelBox<small>YOUR OWN LITTLE TV STATION</small></span></a><button id="remote-only-toggle" type="button" class="secondary remote-mode-btn">Phone remote</button><span id="build-version" class="build-version">v0.5.17</span><div class="connection"><span id="connection-dot"></span><span id="connection">Connecting</span></div></header>
+    <nav aria-label="Main"><button class="tab active" data-tab="remote">Remote</button><button class="tab" data-tab="library">Library</button><button class="tab" data-tab="device">Device</button><div class="nav-end">200 channels. No decisions.</div></nav>
+    <div id="toast" role="status" hidden></div>
+    <main>
+      <section id="remote" class="panel">
+        <div id="mobile-remote-bar" class="mobile-remote-bar" hidden><span class="mobile-status"><span id="mobile-dot"></span><strong id="mobile-channel">001</strong><span id="mobile-title">Standby</span></span><button id="exit-remote-only" type="button" class="quiet">Full view</button></div>
+        <div class="intro"><div><div class="eyebrow">A LITTLE CHANNEL SURFING</div><h1>Something good is on.</h1><p>Drop into your collection. See what’s playing.</p></div><span id="on-air" class="badge">STANDBY</span></div>
+        <div class="remote-layout">
+          <div class="screen" id="screen"><div class="screen-top"><span id="screen-label">HDMI OUTPUT</span><span id="screen-time">--:--</span></div><div class="screen-content"><div id="channel-number">001</div><div class="screen-kicker" id="screen-kicker">READY WHEN YOU ARE</div><h2 id="title">Your collection, on the air.</h2><p id="screen-description">Add an approved folder in Library, or try the demo clips below.</p></div><div class="timeline"><div class="track"><div id="progress"></div></div><div class="timeline-labels"><span id="elapsed">--:--</span><span id="duration">--:--</span></div></div><div class="screen-bottom"><span id="video-info">Video plays on the connected screen</span><span class="live-dot">● LIVE CLOCK</span></div></div>
+          <aside class="remote-control"><div class="eyebrow">THE WHOLE REMOTE</div><button id="power" class="power-button" aria-label="Turn TV on or off"><span class="power-glyph">⏻</span><span id="power-label">Turn on</span></button><div class="channel-buttons"><button id="up" aria-label="Channel up"><span>＋</span>CHANNEL UP</button><button id="down" aria-label="Channel down"><span>−</span>CHANNEL DOWN</button></div><output id="digit-buffer" aria-live="polite">---</output><div class="number-pad" aria-label="Channel number keypad"><button type="button" data-digit="1" aria-label="Digit 1">1</button><button type="button" data-digit="2" aria-label="Digit 2">2</button><button type="button" data-digit="3" aria-label="Digit 3">3</button><button type="button" data-digit="4" aria-label="Digit 4">4</button><button type="button" data-digit="5" aria-label="Digit 5">5</button><button type="button" data-digit="6" aria-label="Digit 6">6</button><button type="button" data-digit="7" aria-label="Digit 7">7</button><button type="button" data-digit="8" aria-label="Digit 8">8</button><button type="button" data-digit="9" aria-label="Digit 9">9</button><button type="button" data-digit="0" aria-label="Digit 0">0</button></div><button id="guide-channel" type="button" class="guide-key">TV GUIDE <small>042</small></button><div class="remote-note">Just like cable.<br>The other channels keep going.</div><button id="fullscreen" class="quiet">Toggle TV fullscreen ↗</button></aside>
+        </div>
+        <div id="playback-error" class="notice" hidden></div>
+        <section id="ir-setup" class="ir-setup card" aria-labelledby="ir-heading" hidden>
+          <div class="ir-heading"><div><div class="eyebrow">TEACH YOUR REMOTE</div><h2 id="ir-heading">Infrared remote</h2></div><label class="check"><input id="ir-enabled" type="checkbox"> Enable IR</label></div>
+          <div id="ir-body" hidden>
+            <p>Click a button on the remote below, then press the matching button on your physical remote. Green dots show saved assignments.</p>
+            <p id="ir-status" role="status" aria-live="polite"></p>
+            <div id="ir-handset" class="ir-handset" aria-label="Remote button learning"></div>
+            <div id="ir-learning" class="notice" hidden><span id="ir-prompt"></span> <button id="ir-cancel" type="button" class="quiet">Cancel</button></div>
+            <div class="ir-selection"><span id="ir-selection-label">Select a button to learn it.</span><button id="ir-forget-selected" type="button" class="quiet" disabled>Clear selected assignment</button></div>
+            <p id="ir-result" class="footnote" role="status" aria-live="polite"></p><p id="ir-last" class="footnote"></p>
+            <p class="footnote">Enter three digits (001–200), or two digits starting with 3–9 (for example 42 for TV Guide). Hold Power for 10 seconds to wipe the schedule.</p>
+          </div>
+        </section>
+        <div id="welcome" class="welcome"><div><strong>Try it before choosing a folder.</strong><p>Make three short 1080p test signals, then turn the TV on.</p></div><button id="make-demo" class="secondary">Create demo clips</button></div>
+        <div class="section-heading"><div><div class="eyebrow">WHAT ELSE IS ON</div><h2>The dial</h2></div><div class="guide-controls"><button id="guide-prev" class="quiet" aria-label="Previous channels">←</button><span id="guide-page">001—020</span><button id="guide-next" class="quiet" aria-label="Next channels">→</button></div></div>
+        <div id="guide" class="guide"></div><p class="footnote">Your lineup stays saved between sessions. Every channel keeps its own clock. Channel 042 is TV Guide. Type 001–200, or two digits for 30–99.</p>
+      </section>
+      <section id="library" class="panel" hidden>
+        <div class="intro"><div><div class="eyebrow">BUILD YOUR BROADCAST</div><h1>Only the good stuff.</h1><p>Choose the folders and individual videos allowed on your channels.</p></div><button id="rescan" class="secondary">Rescan sources</button></div>
+        <form id="source-form" class="source-form">
+          <fieldset id="source-fields">
+            <label for="source-type">Source type</label><select id="source-type"><option value="local">Device / SD card folder</option><option value="usb">USB drive</option><option value="smb" selected>Network share (SMB)</option></select>
+            <div id="storage-picker" hidden><button id="refresh-storage" type="button" class="secondary">Refresh drives</button><select id="storage-roots" aria-label="Available device drives"></select><button id="open-storage" type="button" class="secondary">Open folders</button><p id="storage-message" class="footnote"></p><div id="storage-folders" class="folder-browser"></div><button id="choose-storage" type="button" class="secondary">Use this folder</button></div>
+            <label id="source-path-label" for="source-path">Folder or video file</label><input id="source-path" placeholder="D:\Movies or /mnt/media/TV" required>
+            <div id="network-fields" hidden>
+              <div class="credential-grid"><div><label for="source-username">Username</label><input id="source-username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="mediauser or DOMAIN\mediauser"></div><div><label for="source-domain">Domain (optional)</label><input id="source-domain" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="WORKGROUP or your domain"></div></div>
+              <label for="source-password">Password</label><input id="source-password" type="password" autocomplete="new-password"><label class="check"><input id="source-empty-password" type="checkbox"> Use an empty password</label>
+              <p id="password-help" class="footnote">Saved on this device. Your Windows network logins are not used.</p>
+              <button id="test-source" class="secondary" type="button">Test connection</button>
+            </div>
+            <label class="check"><input type="checkbox" id="approve-source"> Approve this whole folder, including future videos</label>
+            <div class="source-form-actions"><button id="save-source" class="primary">Add source</button><button id="cancel-source" class="quiet" type="button" hidden>Cancel editing</button></div>
+          </fieldset>
+          <p id="source-result" class="notice" role="status" hidden></p><p id="source-help" class="footnote">Choose a folder or video on this computer or device.</p>
+        </form>
+        <div id="scan-status" class="notice" hidden></div><div id="sources" class="sources"></div>
+        <div class="section-heading"><h2>Videos <span id="library-count" class="count">0</span></h2><input id="search" class="search" type="search" placeholder="Filter videos…" aria-label="Filter videos"></div>
+        <div id="media-list" class="media-list"></div><button id="more-media" class="quiet" hidden>Show more videos</button>
+        <p class="footnote">Only H.264 videos enter the library. HEVC, AV1, other codecs, and unreadable files are skipped. Library changes keep the current lineup. Excluded videos stay excluded when the folder is rescanned. “Follow folder” removes a file’s individual override.</p>
+      </section>
+      <section id="device" class="panel" hidden>
+        <div class="intro"><div><div class="eyebrow">BEHIND THE SCREEN</div><h1>Your little station.</h1><p>Connect a phone, check playback, and keep things running.</p></div></div>
+        <div class="device-grid"><article class="card"><h2>TV Guide weather</h2><form id="weather-settings"><label for="zip-code">US ZIP code</label><input id="zip-code" name="zipCode" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="78641" autocomplete="postal-code"><button class="secondary" type="submit">Save ZIP code</button></form><p id="weather-result" role="status"></p><p class="footnote">Channel 042 shows a three-day forecast in Fahrenheit. Missing weather and news display question marks. Weather: Open-Meteo; location: GeoNames via Zippopotam.us. Headlines: BBC News.</p></article><article class="card"><h2>Remote over Wi-Fi</h2><p>Open one of these addresses on a phone on the same network.</p><div id="addresses"></div><p class="footnote" id="network-help">The app and playback run on this Pi. Your phone only needs the same Wi-Fi network.</p><label>Pairing code</label><code id="pair-display">Use the pairing code printed by the Pi installer.</code></article><article class="card"><h2>Playback</h2><dl id="diagnostics"></dl><p class="footnote" id="playback-help">These controls operate the TV connected to your Pi. The Pi opens H.264 files directly from USB, SD card, or your SMB share.</p></article><article class="card"><h2>How the dial works</h2><p>200 channels, one decoder. Every generated channel has a real-time schedule, even when you’re watching something else.</p><p>Your lineup stays saved between sessions and catches up to the live clock. A file plays on only one channel at a time. The lineup aims for 80% TV and 20% movies, plus channel 042 TV Guide. Shows already on several channels get lower odds.</p><button id="new-lineup" class="secondary">Wipe schedule &amp; start fresh lineup</button></article><article class="card"><h2>Power &amp; standby</h2><p>The power button stops playback while keeping the device available over Wi-Fi. Turning it back on resumes your saved channel and schedule.</p><p>To wipe the schedule and build a fresh lineup, click “Wipe schedule &amp; start fresh lineup” or hold the physical/IR Power button down for 10 seconds.</p><p class="footnote">ChannelBox 0.5.17 · Standalone H.264 player</p></article></div>
+      </section>
+    </main><footer><span>CHANNELBOX</span><span>Nothing to pick. Something to watch.</span></footer>
+  </div>
+</body></html>

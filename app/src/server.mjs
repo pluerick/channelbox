@@ -1,0 +1,442 @@
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { readJSON, readLibraryCatalog, writeJSON } from './store.mjs';
+import { Scheduler } from './scheduler.mjs';
+import { Library } from './library.mjs';
+import { Player } from './player.mjs';
+import { Controller } from './controller.mjs';
+import { findTool } from './tools.mjs';
+import { makeDemo } from '../scripts/make-demo.mjs';
+import { CredentialVault } from './secrets.mjs';
+import { NetworkShares } from './network.mjs';
+import { smbSource, validatePassword } from './network-source.mjs';
+import { diagnosticText } from './network.mjs';
+import { DevicePlayer } from './device-player.mjs';
+import { Storage } from './storage.mjs';
+import { Infrared } from './infrared.mjs';
+import { GuideData } from './guide-data.mjs';
+import { mediaMetadata } from './metadata.mjs';
+import { StateWriter } from './state-writer.mjs';
+import { ScanPacer } from './scan-pacer.mjs';
+
+export const ROOT = fileURLToPath(new URL('..', import.meta.url));
+export const VERSION = readJSON(path.join(ROOT, 'package.json'), {}).version || 'unknown';
+const local = address => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
+const equal = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA || path.join(root, 'runtime'), simulate = false, remote = process.env.CHANNELBOX_DEVICE === '1', guideOptions = {}, storage:providedStorage, publicHosts = [], deferInitialSave = false, network: providedNetwork, vault: providedVault } = {}) {
+  const stateFile = path.join(dataDir, 'state.json');
+  const catalogFile = path.join(dataDir, 'catalog.json');
+  const saved = readJSON(stateFile, {});
+  const secret = saved.secret || randomBytes(32).toString('hex');
+  const pairingCode = saved.pairingCode || randomBytes(6).toString('hex').toUpperCase();
+  const deviceToken = saved.deviceToken || randomBytes(32).toString('hex');
+  const settings = { fullscreen: false, ...(saved.settings || {}), simulate };
+  const development=!remote&&process.env.CHANNELBOX_DEV==='1';
+  if(development){settings.fullscreen=false;settings.windowTitle='ChannelBox Dev';}
+  let controller, demoRunning = false, demoError = '', closing = false, configuring = false, persistenceReady = !deferInitialSave;
+  let saveTimer=null,poolTimer=null,lastPoolSync=0,lastBootId=saved.lastBootId||'';
+  let timersStarted=false, catalogPersisted=fsSync.existsSync(catalogFile);
+  const stateWriter=new StateWriter(stateFile,{onError:error=>{if(controller)controller.error='Could not save settings: '+error.message;}});
+  const catalogWriter=new StateWriter(catalogFile,{onError:error=>{if(controller)controller.error='Could not save settings: '+error.message;}});
+  const guideData=new GuideData(settings,guideOptions);
+  const infrared = new Infrared(saved.ir, { save });
+  const scheduler = new Scheduler(saved.schedule);
+  const ffprobe = findTool('ffprobe', root);
+  const tools = { ffprobe: Boolean(ffprobe), ffmpeg: Boolean(findTool('ffmpeg', root)), rclone: Boolean(findTool('rclone', root)) };
+  const vault = providedVault || new CredentialVault(dataDir);
+  const network = providedNetwork || new NetworkShares(root, vault);
+  const storage=providedStorage||new Storage();
+  const library = new Library(readLibraryCatalog(dataDir, saved), ffprobe, () => save({ catalog: true }), network, undefined, storage);
+  let manualScan = false, deferredScan = false;
+  const deviceWaiters = new Set();
+  const notifyDevice = () => { for (const wake of deviceWaiters) wake(); deviceWaiters.clear(); };
+  const scanPacer=remote?new ScanPacer({ shouldPause: () => !manualScan && controller.power && scheduler.data.pool.length > 0 }):null;
+  if(scanPacer){library.beforeProbe=()=>scanPacer.wait();library.scanPaused=()=>scanPacer.paused;}
+  const player = remote ? new DevicePlayer() : new Player(root, settings);
+  if (remote) player.onChange = notifyDevice;
+  controller = new Controller(scheduler, library, player, () => {if(!saveTimer){saveTimer=setTimeout(()=>{saveTimer=null;save();},250);saveTimer.unref();}}, saved);
+  function save({ catalog = false } = {}) {
+    if (!persistenceReady) return;
+    const { items: _items, rejected: _rejected, ...libraryState } = library.data();
+    const stateValue={ version: 1, secret, pairingCode, lastBootId, ...(remote ? { deviceToken } : {}), settings: { fullscreen: settings.fullscreen, ...guideData.settings() },
+      power: controller?.power || false, schedule: { ...scheduler.data, pool: [] }, library: libraryState, ir: infrared.data() };
+    const shouldWriteCatalog = catalog || !catalogPersisted;
+    const catalogValue = shouldWriteCatalog ? { version: 1, items: library.items, rejected: library.rejected } : null;
+    if(timersStarted){
+      const delay=library.status.running?30000:1000;
+      stateWriter.delay=delay;stateWriter.request(stateValue);
+      if(catalogValue){catalogWriter.delay=delay;catalogWriter.request(catalogValue);catalogPersisted=true;}
+    }else{
+      writeJSON(stateFile,stateValue);
+      if(catalogValue){writeJSON(catalogFile,catalogValue);catalogPersisted=true;}
+    }
+  }
+  controller.syncPool(); save({ catalog: !catalogPersisted });
+  function publishLibrary(){
+    clearTimeout(poolTimer);poolTimer=null;if(closing)return;
+    lastPoolSync=Date.now();controller.syncPool();save({ catalog: true });if(controller.power)void controller.tick();
+  }
+  library.onChange=()=>{
+    if(closing||poolTimer)return;
+    const delay=scheduler.data.pool.length?Math.max(0,2000-(Date.now()-lastPoolSync)):0;
+    poolTimer=setTimeout(()=>{try{publishLibrary();}catch(error){controller.error=error.message;}},delay);poolTimer.unref();
+  };
+  async function control(action, number) {
+    scanPacer?.interact();
+    controller.action(action, number);
+    if (!controller.power && deferredScan && library.sources.length) {
+      deferredScan = false;
+      void scan();
+    }
+    notifyDevice();
+    // Selection and feedback are immediate. Slow source/player work is never in
+    // the HTTP control queue, so each physical/IR/web press can advance the dial.
+    void controller.tick();
+  }
+  player.onAction = action => control(action).catch(e => { controller.error = e.message; });
+  const intervals = [];
+  let scanPromise;
+  function scan({ manual = false } = {}) {
+    if (manual) manualScan = true;
+    if (scanPromise) return scanPromise;
+    scanPromise = library.scan().then(() => { publishLibrary(); })
+      .catch(e => { controller.error = e.message; }).finally(() => { manualScan = false; scanPromise = null; });
+    return scanPromise;
+  }
+  const currentAddresses = () => Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
+  const staticHosts = new Set(['localhost', '127.0.0.1', '[::1]',
+    ...publicHosts.map(host => host.trim().toLowerCase()).filter(host => /^[a-z0-9._-]+$/.test(host))]);
+  const allowedHost = hostname => {
+    if (staticHosts.has(hostname)) return true;
+    const host = os.hostname().toLowerCase();
+    return hostname === host || hostname === `${host}.local` || currentAddresses().includes(hostname);
+  };
+  const attempts = new Map();
+  function authed(req) {
+    if (local(req.socket.remoteAddress)&&!req.headers['x-channelbox-phone']) return true;
+    const cookie = req.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith('channelbox='))?.slice(11);
+    return equal(cookie, secret) || equal(req.headers.authorization, `Bearer ${secret}`);
+  }
+  function reply(res, status, data, extra = {}) {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra });
+    res.end(JSON.stringify(data));
+  }
+  async function body(req) {
+    if (!req.headers['content-type']?.startsWith('application/json')) throw Object.assign(new Error('Use application/json.'), { status: 415 });
+    let bytes = 0, text = '';
+    for await (const chunk of req) {
+      bytes += chunk.length; if (bytes > 1024 * 1024) throw new Error('Request too large.'); text += chunk;
+    }
+    return JSON.parse(text || '{}');
+  }
+  const publicSources = () => library.sources.map(source => ({ ...source, ...(source.type === 'smb' ? { passwordSaved: vault.has(source.id) } : {}) }));
+  async function passwordFor(data, existing) {
+    if (Object.hasOwn(data, 'password')) return validatePassword(data.password);
+    if (existing?.type === 'smb') return vault.get(existing.id);
+    throw new Error('Enter a password, or leave it empty for a guest account.');
+  }
+  const titleCache = new WeakMap();
+  const displayTitleFor = media => {
+    if (!media) return 'Untitled video';
+    const cached = titleCache.get(media);
+    if (cached && cached.title === media.title && cached.path === media.path && cached.tags === media.tags) return cached.displayTitle;
+    const displayTitle = mediaMetadata(media).displayTitle;
+    titleCache.set(media, { title: media.title, path: media.path, tags: media.tags, displayTitle });
+    return displayTitle;
+  };
+  function snapshot() {
+    const enrich = p => {
+      if (!p || p.kind!=='video') return p;
+      const media = library.findById(p.id);
+      const nextMedia = p.next ? library.findById(p.next.id) : null;
+      return { ...p, title:media?displayTitleFor(media):'Untitled video', next:p.next?{...p.next,title:displayTitleFor(nextMedia)}:null, codec: media?.codec, width: media?.width, height: media?.height };
+    };
+    const addresses = currentAddresses();
+    const host = os.hostname().toLowerCase();
+    const controlUrls = remote ? [`http://${host}.local:8778/`, ...addresses.map(ip=>`http://${ip}:8778/`)] : [];
+    return { now: Date.now(), environment:development?'development':remote?'standalone-pi':'local', power: controller.power, selected: scheduler.data.selected, keypad:controller.feedback().digits,
+      current: enrich(scheduler.peek()), channels: scheduler.guide().map(enrich), player: player.state(),
+      error: controller.error, mediaCount: library.items.length, approvedCount: library.pool().length,
+      sources: publicSources(), scan: library.status, rejectedCount:library.rejected.length, demo: { running: demoRunning, error: demoError },
+      tools,
+      addresses, controlUrls,
+      hostname: os.hostname(), ir: infrared.state(), settings:guideData.settings(), version: VERSION };
+  }
+  function guideSnapshot() {
+    const status = snapshot();
+    const windowStart = Math.floor(status.now / 1800000) * 1800000;
+    const windowEnd = windowStart + 90 * 60000;
+    const program = slot => ({
+      key: slot.key,
+      title: displayTitleFor(library.findById(slot.id)),
+      startsAt: slot.startsAt, endsAt: slot.endsAt,
+    });
+    const timezone=guideData.snapshot().timezone;
+    const format=time=>new Intl.DateTimeFormat('en-US',{timeZone:timezone,hour:'numeric',minute:'2-digit'}).format(time);
+    return {
+      now: status.now,
+      clock:format(status.now),headers:Array.from({length:3},(_,i)=>format(windowStart+i*1800000)),
+      scroll: scheduler.guideScroll(),
+      channels: status.channels.map(channel => ({
+        channel: channel.channel, kind: channel.kind, title: channel.title,
+        startsAt: channel.startsAt, endsAt: channel.endsAt,
+        next: channel.next ? program(channel.next) : null,
+        programs: (scheduler.data.channels[channel.channel] || [])
+          .filter(slot => slot.endsAt > windowStart && slot.startsAt < windowEnd)
+          .map(program),
+      })),
+      online: guideData.snapshot(),
+    };
+  }
+  const runtime=process.env.CHANNELBOX_RUNTIME||path.join(dataDir,'runtime');
+  player.guidePath=path.join(runtime,'guide.json');
+  let guideSignature='';
+  player.prepareGuide=()=>{const value=guideSnapshot(),signature=JSON.stringify([value.channels,value.online,value.scroll,Math.floor(value.now/60000)]);if(signature!==guideSignature){writeJSON(player.guidePath,value,{backup:false,sync:false});guideSignature=signature;}};
+  const server = http.createServer(async (req, res) => {
+    res.setHeader('X-ChannelBox-Version', VERSION);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'");
+    try {
+      const host = req.headers.host || '';
+      const hostname = new URL(`http://${host}`).hostname.toLowerCase();
+      if (!allowedHost(hostname)) return reply(res, 421, { error: 'Use the device hostname or LAN IP.' });
+      const url = new URL(req.url, `http://${host}`), endpoint = url.pathname;
+      if (remote && endpoint.startsWith('/api/device/')) {
+        if(!local(req.socket.remoteAddress)||req.headers['x-channelbox-phone'])return reply(res,403,{error:'Display controls are local to this device.'});
+        if (req.method === 'POST' && req.headers.origin && req.headers.origin !== `http://${host}`) return reply(res, 403, { error: 'Origin rejected.' });
+        if (endpoint === '/api/device/enroll' && req.method === 'POST') {
+          const ip = `device:${req.socket.remoteAddress}`, now = Date.now();
+          if (attempts.size > 1000) attempts.clear();
+          const attempt = attempts.get(ip) || { count: 0, since: now };
+          if (now - attempt.since > 60000) { attempt.count = 0; attempt.since = now; }
+          attempts.set(ip, attempt);
+          if (++attempt.count > 10) return reply(res, 429, { error: 'Try again in a minute.' });
+          const data = await body(req);
+          if (!equal(String(data.code || '').trim().toUpperCase(), pairingCode)) return reply(res, 403, { error: 'Pairing code does not match.' });
+          return reply(res, 200, { token: deviceToken });
+        }
+        if (!equal(req.headers.authorization, `Bearer ${deviceToken}`)) return reply(res, 401, { error: 'Device authentication required.' });
+        if(endpoint==='/api/device/boot'&&req.method==='POST'){
+          const data=await body(req);if(!/^[a-f0-9-]{36}$/i.test(data.bootId||''))throw Error('Invalid boot identifier.');
+          if(data.bootId!==lastBootId){lastBootId=data.bootId;scheduler.ensure();if(!controller.power)await control('power');else save();}
+          return reply(res,200,{ok:true});
+        }
+        if (endpoint === '/api/device/state' && req.method === 'GET') {
+          const wait = Math.min(5000, Math.max(0, Number(url.searchParams.get('wait') || 0)));
+          const since = url.searchParams.get('since');
+          const session = url.searchParams.get('session');
+          if (wait > 0 && !closing && session === player.session && since !== null && Number(since) === player.sequence) {
+            await new Promise(resolve => {
+              let done = false;
+              const finish = () => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                deviceWaiters.delete(finish);
+                req.off?.('close', finish);
+                resolve();
+              };
+              const timer = setTimeout(finish, wait);
+              timer.unref?.();
+              deviceWaiters.add(finish);
+              req.once?.('close', finish);
+            });
+            if (req.destroyed || res.writableEnded) return;
+          }
+          return reply(res, 200, { ...player.instruction(), ir: infrared.instruction(), pairingCode });
+        }
+        if (endpoint === '/api/device/dial' && req.method === 'GET') {
+          const channels = scheduler.guide().map(channel => {
+            const media = channel.kind === 'video' ? library.findById(channel.id) : null;
+            const title = channel.kind === 'video' ? (media ? displayTitleFor(media) : 'Untitled video') : (channel.title || 'Untitled video');
+            return { channel: channel.channel, title, endsAt: channel.endsAt };
+          });
+          return reply(res, 200, { channels });
+        }
+        if (endpoint === '/api/device/report' && req.method === 'POST') { const data = await body(req); player.report(data); infrared.report(data.ir); return reply(res, 200, { ok: true }); }
+        if (endpoint === '/api/device/ir' && req.method === 'POST') {
+          const action = infrared.receive(await body(req));
+          if (action) { try { await control(action); } catch (error) { infrared.message = error.message; } }
+          notifyDevice();
+          return reply(res, 200, { ok: true, instruction: player.instruction() });
+        }
+        if (endpoint === '/api/device/control' && req.method === 'POST') { const data = await body(req); await control(data.action, data.channel); notifyDevice(); return reply(res, 200, { ok: true, instruction: player.instruction() }); }
+        return reply(res, 404, { error: 'No such device action.' });
+      }
+      if (req.method === 'POST') {
+        if (req.headers.origin && req.headers.origin !== `http://${host}`) return reply(res, 403, { error: 'Origin rejected.' });
+        if (endpoint === '/api/login') {
+          const ip = req.socket.remoteAddress, now = Date.now();
+          if (attempts.size > 1000) attempts.clear();
+          const attempt = attempts.get(ip) || { count: 0, since: now };
+          if (now - attempt.since > 60000) { attempt.count = 0; attempt.since = now; }
+          attempts.set(ip, attempt); if (++attempt.count > 10) return reply(res, 429, { error: 'Try again in a minute.' });
+          const data = await body(req);
+          if (!equal(String(data.code || '').trim().toUpperCase(), pairingCode)) return reply(res, 403, { error: 'Pairing code does not match.' });
+          return reply(res, 200, { ok: true }, { 'Set-Cookie': `channelbox=${secret}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000` });
+        }
+        if (!authed(req)) return reply(res, 401, { error: 'Pair this remote first.' });
+        const data = await body(req);
+        if(endpoint==='/api/dev/stop'&&development&&local(req.socket.remoteAddress)){
+          reply(res,200,{ok:true});setImmediate(()=>server.emit('requested-stop'));return;
+        }
+        if(endpoint==='/api/dev/restart'&&development&&local(req.socket.remoteAddress)){
+          reply(res,200,{ok:true});setImmediate(()=>server.emit('requested-restart'));return;
+        }
+        if (endpoint === '/api/control') { await control(data.action, data.channel); return reply(res, 200, snapshot()); }
+        if(endpoint==='/api/settings'){guideData.configure(data);save();void guideData.refresh(true);return reply(res,200,guideData.settings());}
+        if (endpoint === '/api/ir') { const result = infrared.configure(data); notifyDevice(); return reply(res, 200, result); }
+        if (endpoint === '/api/fullscreen') {
+          await player.fullscreen(); controller.lastKey = null; save(); return reply(res, 200, { ok: true });
+        }
+        if (endpoint === '/api/scan') { if (configuring) return reply(res, 409, { error: 'Wait for the source to finish saving.' }); void scan({ manual: true }); return reply(res, 202, { ok: true }); }
+        if (endpoint === '/api/source/test') {
+          const existing = data.id ? library.sources.find(s => s.id === data.id) : null;
+          if (data.id && !existing) throw new Error('Source not found.');
+          const definition = smbSource(data.path || existing?.path, data.username ?? existing?.username, data.domain ?? existing?.domain ?? '');
+          const password = await passwordFor(data, existing);
+          return reply(res, 200, await network.test({ ...definition, id: existing?.id || 'connection-test' }, password));
+        }
+        if (endpoint === '/api/source') {
+          const approvalOnly=typeof data.id==='string'&&typeof data.approved==='boolean'&&Object.keys(data).every(key=>['id','approved'].includes(key));
+          if ((library.status.running&&!approvalOnly) || configuring) return reply(res, 409, { error: 'Wait for the current scan or source update to finish.' });
+          configuring = true;
+          try {
+            const existing = data.id ? library.sources.find(s => s.id === data.id) : null;
+            if (data.id && !existing) throw new Error('Source not found.');
+            if (data.remove) {
+              await network.disconnect(data.id); vault.remove(data.id); library.remove(data.id);
+            } else if (data.type === 'smb') {
+              const definition = smbSource(data.path || existing?.path, data.username ?? existing?.username, data.domain ?? existing?.domain ?? '');
+              const source = library.networkSource(definition, data.approved ?? existing?.approved, existing?.id);
+              const password = await passwordFor(data, existing);
+              await vault.set(source.id, password);
+              await network.disconnect(source.id);
+              if (existing) {
+                if (library.items.some(m => m.sourceId === source.id && m.id === scheduler.peek()?.id)) await player.standby();
+                if (existing.path !== source.path) library.items = library.items.filter(m => m.sourceId !== source.id);
+                Object.assign(existing, source);
+              } else library.sources.push(source);
+              controller.lastKey = null;
+            } else if (existing) {
+              if (typeof data.approved === 'boolean') existing.approved = data.approved;
+              if (typeof data.enabled === 'boolean') existing.enabled = data.enabled;
+              library.items.filter(m => m.sourceId === existing.id).forEach(m => { if (data.resetOverrides) m.approval = null; });
+            } else {
+              if (/^(?:smb:\/\/|\\\\)/i.test(data.path || '')) throw new Error('Choose Network share (SMB) and enter its credentials.');
+              const drive=await storage.classify(data.path);
+              const source=library.add(data.path, data.approved);
+              if(drive)Object.assign(source,{kind:'usb',mountRoot:drive.path});
+            }
+            controller.syncPool(); save({ catalog: true }); void scan({ manual: true }); return reply(res, 200, { ok: true });
+          } finally { configuring = false; }
+        }
+        if (endpoint === '/api/approval') {
+          const item = library.items.find(m => m.id === data.id);
+          if (!item) throw new Error('Video not found.');
+          if (data.approval !== null && typeof data.approval !== 'boolean') throw new Error('Approval must be true, false, or null.');
+          item.approval = data.approval; controller.syncPool(); save({ catalog: true }); await controller.tick(); return reply(res, 200, { ok: true });
+        }
+        if (endpoint === '/api/demo') {
+          if(!development)return reply(res,400,{error:'Create H.264 test clips in Windows development mode.'});
+          if (!remote && !local(req.socket.remoteAddress)) return reply(res, 403, { error: 'Generate demo clips from the computer itself.' });
+          if (demoRunning || library.status.running || configuring) throw new Error('Wait for the current task to finish.');
+          demoRunning = true; demoError = '';
+          void makeDemo(root, path.join(dataDir, 'demo')).then(async dir => {
+            if (!library.sources.some(s => s.path === dir)) library.add(dir, true);
+            await scan();
+          }).catch(e => { demoError = e.message; }).finally(() => { demoRunning = false; });
+          return reply(res, 202, { ok: true });
+        }
+        return reply(res, 404, { error: 'No such action.' });
+      }
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed.' });
+      if (endpoint === '/api/health') return reply(res, 200, { ok: true, application: 'channelbox', version: VERSION, mode: development?'windows-dev':remote ? 'standalone-pi' : 'local', pid: process.pid });
+      if (endpoint.startsWith('/api/')) {
+        if (!authed(req)) return reply(res, 401, { error: 'Pair this remote first.' });
+        if (endpoint === '/api/status') return reply(res, 200, snapshot());
+        if(endpoint==='/api/guide')return reply(res,200,guideSnapshot());
+        if(endpoint==='/api/storage')return reply(res,200,url.searchParams.has('path')?await storage.browse(url.searchParams.get('path')):await storage.roots());
+        if (endpoint === '/api/pair') return reply(res, 200, { code: pairingCode });
+        if (endpoint === '/api/library') return reply(res, 200, { sources: publicSources(),
+          items: library.items.map(m => ({ ...m, allowed: library.approved(m) })) });
+        return reply(res, 404, { error: 'No such API.' });
+      }
+      const files = { '/': ['index.html', 'text/html'], '/remote': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/storage.js': ['storage.js','text/javascript'], '/style.css': ['style.css', 'text/css'] };
+      if (!files[endpoint]) return reply(res, 404, { error: 'Not found.' });
+      const [name, type] = files[endpoint];
+      res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-cache' });
+      res.end(await fs.readFile(path.join(root, 'public', name)));
+    } catch (e) { if (!res.headersSent) reply(res, e.status || 400, { error: e.message }); else res.end(); }
+  });
+  server.requestTimeout = 30000; server.headersTimeout = 10000;
+  function startTimers() {
+    scanPacer?.start();
+    persistenceReady = true; save({ catalog: !catalogPersisted });timersStarted=true;
+    let previousError = '';
+    const tick = async () => {
+      try {
+        await controller.tick();
+        if (controller.error && controller.error !== previousError) console.error(`Playback: ${diagnosticText(controller.error)}`);
+        previousError = controller.error;
+      } catch (error) { controller.error = diagnosticText(error.message); console.error(`Playback task: ${controller.error}`); }
+    };
+    intervals.push(setInterval(() => { if (!closing) void tick(); }, 500));
+    intervals.push(setInterval(()=>{if(!closing&&scheduler.data.selected===42&&controller.power)player.prepareGuide();},2000));
+    intervals.push(setInterval(()=>{if(!closing)void guideData.refresh();},60000));
+    void guideData.refresh(true);
+    const maybeAutoScan = () => {
+      if (closing || !library.sources.length) return;
+      if (remote && controller.power && library.pool().length > 0) { deferredScan = true; return; }
+      deferredScan = false;
+      void scan();
+    };
+    intervals.push(setInterval(maybeAutoScan, 600000));
+    maybeAutoScan();
+  }
+  async function close() {
+    closing = true; notifyDevice(); intervals.forEach(clearInterval);clearTimeout(saveTimer);clearTimeout(poolTimer);controller.close();guideData.close();
+    library.stop();scanPacer?.close();
+    await Promise.all([player.close(),network.close()]);
+    if (scanPromise) await scanPromise; save({ catalog: !catalogPersisted });await Promise.all([stateWriter.flush(), catalogWriter.flush()]);
+    server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
+  }
+  return { server, scheduler, library, controller, player, network, vault, startTimers, close, snapshot, pairingCode, secret, get addresses() { return currentAddresses(); }, stateFile, catalogFile };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  let app, stopping = false;
+  async function stop(code = 0) {
+    if (stopping) return; stopping = true;
+    const deadline = setTimeout(() => process.exit(code), 5000); deadline.unref();
+    try { await app?.close(); }
+    catch (error) { console.error(`Shutdown: ${diagnosticText(error.message)}`); }
+    process.exit(code);
+  }
+  const fatal = error => { console.error(`Fatal: ${diagnosticText(error?.stack || error)}`); void stop(1); };
+  process.on('uncaughtException', fatal); process.on('unhandledRejection', fatal);
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => void stop());
+  // A lost supervisor must not leave the native player or SMB helpers orphaned.
+  if (process.send) {
+    process.on('disconnect', () => void stop());
+    process.on('message', message => { if (message?.type === 'shutdown') void stop(); });
+  }
+  // A duplicate launch must not rewrite live state before failing to bind.
+  app = createApp({ simulate: process.argv.includes('--simulate'), deferInitialSave: true });
+  app.server.on('requested-stop',()=>{if(process.send)process.send({type:'stop-supervisor'});else void stop();});
+  app.server.on('requested-restart',()=>void stop());
+  const port = Number(process.env.CHANNELBOX_PORT || 8778), host = process.env.CHANNELBOX_HOST || '0.0.0.0';
+  app.server.on('error', e => { console.error(`ChannelBox could not start: ${diagnosticText(e.message)}`); void stop(e.code === 'EADDRINUSE' ? 98 : 1); });
+  app.server.listen(port, host, () => {
+    app.startTimers();
+    const lan=host==='127.0.0.1'?'':app.addresses.map(ip=>`Wi-Fi: http://${ip}:${port}`).join('\n');
+    console.log(`\nChannelBox ${VERSION}\nRemote: http://localhost:${port}\n${lan}\nPairing code: ${app.pairingCode}\nPlayer: ${app.player.backend}\nCtrl+C to stop.\n`);
+  });
+}

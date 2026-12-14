@@ -1,0 +1,42 @@
+import importlib.util
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import tempfile
+import unittest
+
+spec=importlib.util.spec_from_file_location('media_helper',Path(__file__).resolve().parents[1]/'pi/media-helper.py')
+media=importlib.util.module_from_spec(spec);spec.loader.exec_module(media)
+
+class MediaTests(unittest.TestCase):
+    def test_only_usb_filesystems_are_mounted_read_only_and_labels_are_not_paths(self):
+        devices=[{'path':'/dev/mmcblk0','type':'disk','tran':None,'children':[{'path':'/dev/mmcblk0p2','type':'part','fstype':'ext4','mountpoints':['/']}]},
+          {'path':'/dev/sda','type':'disk','tran':'usb','children':[{'path':'/dev/sda1','type':'part','fstype':'exfat','uuid':'abc-123','label':'../../unsafe','mountpoints':[]}]},
+          {'path':'/dev/sdb','type':'disk','tran':'usb','fstype':'crypto_LUKS','uuid':'secret','mountpoints':[]}]
+        calls=[]
+        def run(args,**kwargs):
+            calls.append(args)
+            return SimpleNamespace(stdout=json.dumps({'blockdevices':devices}) if 'lsblk' in args[0] else '')
+        with tempfile.TemporaryDirectory() as directory:
+            result=media.scan(run,Path(directory))
+            self.assertEqual(len(result['roots']),1)
+            self.assertEqual(Path(result['roots'][0]['path']).name,'abc-123')
+            self.assertEqual(len(result['warnings']),1)
+            mounts=[call for call in calls if call[0].endswith('/mount')]
+            self.assertEqual(len(mounts),1)
+            self.assertIn('ro,nodev,nosuid,noexec',mounts[0][2])
+            self.assertEqual(mounts[0][-2],'/dev/sda1')
+    def test_a_usb_drive_already_mounted_is_returned_without_remounting(self):
+        calls=[]
+        def run(args,**kwargs):
+            calls.append(args)
+            return SimpleNamespace(stdout=json.dumps({'blockdevices':[{'type':'disk','tran':'usb','path':'/dev/sda','fstype':'ntfs','label':'Movies','mountpoints':['/media/pi/Movies']}]}))
+        result=media.scan(run)
+        self.assertEqual(result['roots'][0]['path'],'/media/pi/Movies')
+        self.assertEqual(len(calls),1)
+    def test_unlocked_usb_volume_can_reuse_its_existing_mount(self):
+        def run(args,**kwargs):
+            return SimpleNamespace(stdout=json.dumps({'blockdevices':[{'type':'disk','tran':'usb','path':'/dev/sda',
+              'children':[{'type':'crypt','path':'/dev/mapper/media','fstype':'ext4','mountpoints':['/media/unlocked']}]}]}))
+        result=media.scan(run)
+        self.assertEqual(result['roots'][0]['path'],'/media/unlocked')

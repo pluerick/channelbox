@@ -1,0 +1,14 @@
+server-data/
+dev-data/
+private/
+server.env
+tools/
+migration-export-*/
+*.tar.gz
+*.zip
+*.log
+__pycache__/
+*.pyc
+AGENT-HANDOFF.md
+.DS_Store
+Thumbs.db

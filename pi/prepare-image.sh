@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Prepare a ChannelBox Pi SD card to be cloned as a reusable golden image.
+set -euo pipefail
+[[ "$EUID" == 0 ]] || { echo 'Run with sudo: sudo bash /opt/channelbox/pi/prepare-image.sh'; exit 1; }
+
+systemctl stop channelbox-wifi-setup.service channelbox-client.service channelbox.service 2>/dev/null || true
+
+# Clear saved Wi-Fi credentials so the cloned Pi opens Setup Hotspot on first boot.
+rm -f /etc/NetworkManager/system-connections/*.nmconnection 2>/dev/null || true
+rm -f /etc/NetworkManager/dnsmasq-shared.d/channelbox-captive.conf 2>/dev/null || true
+
+# Remove device-specific pairing codes, catalog, schedules, and SMB vault secrets.
+rm -rf /var/lib/channelbox/* /var/lib/channelbox-backup/* 2>/dev/null || true
+
+# Force fresh hostname (channelbox-XXXX) and new pairing identity on next boot.
+rm -f /etc/channelbox-client/board-serial
+install -d -m 0755 /etc/channelbox-client
+touch /etc/channelbox-client/.firstboot
+printf 'channelbox\n' > /etc/hostname
+hostnamectl set-hostname channelbox 2>/dev/null || hostname channelbox 2>/dev/null || true
+
+echo 'This SD card is ready to clone as a ChannelBox golden image.'
+echo 'Power off now without rebooting on this Pi: sudo poweroff'
