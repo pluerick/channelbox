@@ -27,16 +27,10 @@ ROW_H = 68
 ROW_CH = ROW_H // 2
 HALF_HOUR_MS = 1800000
 WINDOW_MS = 5400000
-NEWS_ROTATE_MS = 90000
 FEATURED_NEWS_MS = 12000
 ROW_CACHE_LIMIT = 16
 FPS = 20
 FRAME_INTERVAL = 1.0 / FPS
-
-CLIP_X = 264
-CLIP_W = 400
-TICKER_Y = 136
-TICKER_H = 32
 
 Y_PLANE_SIZE = WIDTH * HEIGHT
 U_PLANE_SIZE = CHROMA_W * CHROMA_H
@@ -46,7 +40,6 @@ FRAME_SIZE = Y_PLANE_SIZE + 2 * U_PLANE_SIZE
 COLOR_HEADER_BG = (0x13 / 255.0, 0x25 / 255.0, 0x57 / 255.0)
 COLOR_CARD_BG = (0x20 / 255.0, 0x39 / 255.0, 0x6A / 255.0)
 COLOR_NEWS_HDR = (0x7A / 255.0, 0x29 / 255.0, 0x32 / 255.0)
-COLOR_TICKER_BG = (0x16 / 255.0, 0x2A / 255.0, 0x56 / 255.0)
 COLOR_NOW_BAR = (0x1C / 255.0, 0x33 / 255.0, 0x62 / 255.0)
 COLOR_NOW_MINT = (0xCF / 255.0, 0xE4 / 255.0, 0xFF / 255.0)
 COLOR_FEATURED = (1.0, 0.992, 0.95)
@@ -57,7 +50,6 @@ COLOR_DIVIDER = (0xDB / 255.0, 0xE1 / 255.0, 0xF6 / 255.0)
 COLOR_BRAND = (0xE9 / 255.0, 0xEF / 255.0, 0xFF / 255.0)
 COLOR_SUBTITLE = (0xFF / 255.0, 0xEB / 255.0, 0x81 / 255.0)
 COLOR_WHITE = (1.0, 1.0, 1.0)
-COLOR_HEADLINE = (0xFF / 255.0, 0xED / 255.0, 0x9C / 255.0)
 COLOR_DAY_LABEL = (0xFF / 255.0, 0xEC / 255.0, 0x99 / 255.0)
 COLOR_LOCATION = (0xC8 / 255.0, 0xD9 / 255.0, 0xF4 / 255.0)
 COLOR_COLUMN_HDR = (0xFF / 255.0, 0xFF / 255.0, 0xAA / 255.0)
@@ -551,7 +543,7 @@ class _NativeCanvas:
 
 
 class GuideRenderer:
-    """Renders 1280x720 yuv420p TV Guide frames using cached header, ticker, and row strips."""
+    """Renders 1280x720 yuv420p TV Guide frames using cached header and row strips."""
 
     def __init__(self, source_path, canvas=None):
         self.source_path = str(source_path)
@@ -562,8 +554,6 @@ class GuideRenderer:
         self.cached_start = None
         self.header_planes = None
         self.cached_featured_idx = None
-        self.ticker_key = None
-        self.ticker_strip = None  # (y_bytes, u_bytes, v_bytes, strip_w, text_w)
         self.row_cache = OrderedDict()  # (idx, start) -> (y_bytes, u_bytes, v_bytes)
         self.frame_y = bytearray(Y_PLANE_SIZE)
         self.frame_u = bytearray(U_PLANE_SIZE)
@@ -593,7 +583,7 @@ class GuideRenderer:
         loc_text = f"{online.get('location') or '?'} · {online.get('zipCode') or 'ZIP ?'}"
         news = online.get('headlines') or ['? HEADLINES UNAVAILABLE ?']
         featured = _safe_text(news[featured_idx % len(news)])
-        featured_lines = textwrap.wrap(featured, 33)[:3]
+        featured_lines = textwrap.wrap(featured, 30)[:4]
 
         def draw_header(fill_rect, draw_text, draw_icon=None):
             fill_rect(0, 0, WIDTH, 180, COLOR_HEADER_BG)
@@ -601,15 +591,15 @@ class GuideRenderer:
             draw_text(24, 54, 20, 'TV GUIDE / 042', COLOR_SUBTITLE)
             draw_text(24, 88, 22, clock_label, COLOR_WHITE)
 
-            # Full-size framed News Panel (featured 3-line story + ticker bar below)
+            # Full-size framed News Panel (rotating headline centered in body)
             fill_rect(256, 10, 415, 160, COLOR_CARD_BG)
             fill_rect(256, 10, 415, 30, COLOR_NEWS_HDR)
             draw_text(266, 16, 15, 'WORLD NEWS', COLOR_SUBTITLE)
-            draw_text(534, 17, 13, 'BBC HEADLINES', COLOR_LOCATION)
+            line_step = 28
+            block_h = max(24, (len(featured_lines) - 1) * line_step + 24)
+            start_y = 40 + (130 - block_h) // 2
             for li, line in enumerate(featured_lines):
-                draw_text(266, 48 + li * 25, 19, line, COLOR_FEATURED, clip=(262, 42, 404, 86))
-            fill_rect(256, 132, 415, 38, COLOR_TICKER_BG)
-            fill_rect(256, 132, 415, 1, COLOR_DIVIDER)
+                draw_text(268, start_y + li * line_step, 21, line, COLOR_FEATURED, clip=(262, 42, 404, 124))
 
             # Right Weather Panel: 3-day cards + Now temperature strip
             defaults = ('TODAY', 'TOMORROW', 'NEXT DAY')
@@ -644,26 +634,8 @@ class GuideRenderer:
         if now_key != self.cached_now_key:
             self.cached_start = None
             self.row_cache.clear()
-            self.ticker_key = None
-            self.ticker_strip = None
         self.cached_now_key = now_key
         self.cached_featured_idx = featured_idx
-
-    def _ensure_ticker(self, headline):
-        if self.ticker_strip is not None and headline == self.ticker_key:
-            return self.ticker_strip
-        measured_w, _ = self.canvas.measure_text(17, headline)
-        text_w = max(32, min(4800, int(measured_w)))
-        strip_w = (CLIP_W + text_w + CLIP_W + 3) & ~1
-
-        def draw_ticker(fill_rect, draw_text):
-            fill_rect(0, 0, strip_w, TICKER_H, COLOR_TICKER_BG)
-            draw_text(CLIP_W, 5, 17, headline, COLOR_HEADLINE)
-
-        ty, tu, tv = self.canvas.render_yuv420p(strip_w, TICKER_H, draw_ticker)
-        self.ticker_key = headline
-        self.ticker_strip = (ty, tu, tv, strip_w, text_w)
-        return self.ticker_strip
 
     def _get_row(self, idx, row, start):
         key = (idx, start)
@@ -717,30 +689,7 @@ class GuideRenderer:
         self.frame_u[:hdr_c_bytes] = hdr_u
         self.frame_v[:hdr_c_bytes] = hdr_v
 
-        # 2. Blit horizontally scrolled full-width news ticker into the bottom news track.
-        online = data.get('online') or {}
-        news = online.get('headlines') or ['? HEADLINES UNAVAILABLE ?']
-        ticker_text = '   •   '.join(_safe_text(item) for item in news[:6])
-        ty, tu, tv, strip_w, text_w = self._ensure_ticker(ticker_text)
-        offset = int((now_ms / 1000.0 * 52.0) % (text_w + CLIP_W))
-        max_x = max(0, strip_w - CLIP_W)
-        src_x = min(offset, max_x) & ~1
-        for row_y in range(TICKER_H):
-            src_off = row_y * strip_w + src_x
-            dst_off = (TICKER_Y + row_y) * WIDTH + CLIP_X
-            self.frame_y[dst_off : dst_off + CLIP_W] = ty[src_off : src_off + CLIP_W]
-        c_strip_w = strip_w // 2
-        c_clip_w = CLIP_W // 2
-        c_src_x = src_x // 2
-        c_dst_x = CLIP_X // 2
-        c_tick_y = TICKER_Y // 2
-        for row_cy in range(TICKER_H // 2):
-            src_off = row_cy * c_strip_w + c_src_x
-            dst_off = (c_tick_y + row_cy) * CHROMA_W + c_dst_x
-            self.frame_u[dst_off : dst_off + c_clip_w] = tu[src_off : src_off + c_clip_w]
-            self.frame_v[dst_off : dst_off + c_clip_w] = tv[src_off : src_off + c_clip_w]
-
-        # 3. Blit vertically scrolled cached channel rows into the grid area.
+        # 2. Blit vertically scrolled cached channel rows into the grid area.
         rows = data.get('channels') or [{'channel': 42, 'title': 'TV GUIDE', 'kind': 'guide'}]
         clock_cfg = data.get('scroll') or {}
         started_at = clock_cfg.get('startedAt')

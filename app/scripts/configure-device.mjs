@@ -24,7 +24,7 @@ export function configureDevice(dataDir,configFile,{decoder,hwdec,defaultButtons
   if(decoder!==undefined){if(decoder)next.decoder=decoder;else delete next.decoder;}
   if(hwdec)next.hwdec=hwdec;
   writeJSON(configFile,next);fs.chmodSync(configFile,0o600);
-  return {version:'0.5.19',media:normalized.items.length,pairingCode:state.pairingCode};
+  return {version:'0.5.20',media:normalized.items.length,pairingCode:state.pairingCode};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const[dataDir,configFile,decoder,hwdec,buttonsArg]=process.argv.slice(2);

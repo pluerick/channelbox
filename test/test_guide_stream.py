@@ -41,23 +41,14 @@ class FakeCanvas:
             draw_fn(fill_rect, draw_text, draw_icon)
         else:
             draw_fn(fill_rect, draw_text)
-        tag = (w, h, tuple(texts[:2]))
+        tag = (w, h, tuple(texts))
         self.renders.append(tag)
         # Deterministic pixel byte derived from first text string so tests can verify
-        # exact row placement, header blit, and ticker horizontal slice motion.
+        # exact row placement and header blit.
         y_val = (sum(ord(ch) for ch in (texts[0] if texts else 'bg')) % 200) + 16
         u_val = (len(rects) * 17) % 240
         v_val = (len(texts) * 29) % 240
         y_bytes = bytes([y_val]) * (w * h)
-        if w > guide_stream.WIDTH and h == guide_stream.TICKER_H:
-            # Put a bright stripe inside the headline text region of the ticker strip
-            # so horizontal slice offset changes the rendered header window.
-            buf = bytearray(y_bytes)
-            for ry in range(h):
-                row_off = ry * w
-                for rx in range(guide_stream.CLIP_W, min(w, guide_stream.CLIP_W + 40)):
-                    buf[row_off + rx] = 240
-            y_bytes = bytes(buf)
         cw, ch = w // 2, h // 2
         return y_bytes, bytes([u_val]) * (cw * ch), bytes([v_val]) * (cw * ch)
 
@@ -107,7 +98,10 @@ class GuideStreamTests(unittest.TestCase):
                     'weather': [{'label': 'TODAY', 'high': 72, 'low': 50, 'condition': 'Clear', 'icon': 'sun'}],
                     'location': 'Austin',
                     'zipCode': '78701',
-                    'headlines': ['Breaking local headline story for ticker width check'],
+                    'headlines': [
+                        'Breaking local headline story for ticker width check',
+                        'Second rotating headline confirms slot advance',
+                    ],
                 },
                 'channels': [
                     {'channel': i + 1, 'kind': 'video', 'title': f'Show {i}',
@@ -129,13 +123,21 @@ class GuideStreamTests(unittest.TestCase):
                 self.assertEqual(len(fv), (guide_stream.WIDTH // 2) * (guide_stream.HEIGHT // 2))
                 self.assertEqual(len(fy) + len(fu) + len(fv), guide_stream.FRAME_SIZE)
 
-            # Frame 1 (50ms -> scroll 1px) must NOT re-render header, ticker, or already cached rows.
+            # Frame 1 (50ms -> scroll 1px) must NOT re-render header or already cached rows.
             render_count_before = len(canvas.renders)
             renderer.render_frame(now + 60, tick=0.06)
             self.assertEqual(len(canvas.renders), render_count_before)
             self.assertEqual(canvas.icons[0][2], 'sun')
             hdr_tag_texts = canvas.renders[0][2]
             self.assertIn('CHANNELBOX', hdr_tag_texts)
+            self.assertIn('WORLD NEWS', hdr_tag_texts)
+            self.assertNotIn('BBC HEADLINES', hdr_tag_texts)
+            self.assertTrue(any('Breaking local headline' in t for t in hdr_tag_texts))
+
+            # Advancing FEATURED_NEWS_MS rotates featured headline without BBC HEADLINES label.
+            renderer.render_frame(now + guide_stream.FEATURED_NEWS_MS + 100, tick=13.0)
+            rotated_hdr = [r for r in canvas.renders if r[0] == guide_stream.WIDTH and r[1] == guide_stream.HEADER_H][-1]
+            self.assertTrue(any('Second rotating headline' in t for t in rotated_hdr[2]))
 
             # Scroll through >20 rows and ensure LRU cache never exceeds ROW_CACHE_LIMIT (16).
             for sec in range(4, 90, 3):

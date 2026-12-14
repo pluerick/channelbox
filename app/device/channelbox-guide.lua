@@ -144,9 +144,6 @@ local function draw()
     header[#header+1]=rect(256,10,415,160,'6A3920')
     header[#header+1]=rect(256,10,415,30,'32297A')
     header[#header+1]=text(266,16,15,'WORLD NEWS','81EBFF')
-    header[#header+1]=text(534,17,13,'BBC HEADLINES','F4D9C8')
-    header[#header+1]=rect(256,132,415,38,'562A16')
-    header[#header+1]=rect(256,132,415,1,'F6E1DB')
     local weather=online.weather or {};local curr=online.currentWeather or {}
     for i=1,3 do
       local x=687+(i-1)*194;local day=weather[i] or {}
@@ -171,14 +168,12 @@ local function draw()
   local out={static_ass}
   local news=online.headlines or {};if #news==0 then news={'? HEADLINES UNAVAILABLE ?'} end
   local fidx=math.floor(now/12000)%#news+1
-  local flines=wrap_lines(news[fidx],33,3)
+  local flines=wrap_lines(news[fidx],30,4)
+  local block_h=math.max(24,(#flines-1)*28+24)
+  local start_y=40+math.floor((130-block_h)/2)
   for li,line in ipairs(flines) do
-    out[#out+1]=text(266,48+(li-1)*25,19,line,'F2FDFF','\\clip(262,42,666,128)')
+    out[#out+1]=text(268,start_y+(li-1)*28,21,line,'F2FDFF','\\clip(262,42,666,166)')
   end
-  local items={};for k=1,math.min(6,#news) do items[k]=safe(news[k]) end
-  local ticker=table.concat(items,'   •   ')
-  local offset=((now/1000)*52)%(#ticker*10+440)
-  out[#out+1]=text(664-offset,141,17,ticker,'9CEDFF','\\clip(264,134,664,170)')
   local rows=data.channels or {};if #rows==0 then rows={{channel=42,title='TV GUIDE'}} end
   local clock=data.scroll or {};local rowh=67
   local scroll=((clock.offsetRows or 0)*rowh+math.max(0,now-(clock.startedAt or now))/1000*(clock.pixelsPerSecond or 22))%(#rows*rowh)
