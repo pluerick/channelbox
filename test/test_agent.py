@@ -447,9 +447,12 @@ class ReceiverTests(unittest.TestCase):
                 self.activated = []
                 self.deactivated = 0
                 self.closed = 0
-            def activate(self, path):
-                self.activated.append(path)
+            def activate(self, path, music_path=None):
+                self.activated.append((path, music_path))
+                self._music = music_path
                 return 'http://127.0.0.1:19999/secret/guide.raw?gen=1'
+            def music_url(self):
+                return 'http://127.0.0.1:19999/secret/guide.mp3?gen=1' if getattr(self, '_music', None) else None
             def deactivate(self):
                 self.deactivated += 1
             def close(self):
@@ -464,7 +467,7 @@ class ReceiverTests(unittest.TestCase):
         guide_req = {'revision': 'g1', 'mode': 'guide', 'guidePath': '/run/channelbox-core/guide.json',
                      'feedback': {'power': True, 'channel': 42, 'title': 'TV GUIDE'}}
         receiver.apply(guide_req)
-        self.assertEqual(stream.activated, ['/run/channelbox-core/guide.json'])
+        self.assertEqual(stream.activated, [('/run/channelbox-core/guide.json', None)])
         self.assertTrue(receiver.in_guide)
         self.assertEqual(receiver._guide_mode, 'stream')
         load_cmds = [c for c in commands if c[0] == 'loadfile']
@@ -584,5 +587,47 @@ class ReceiverTests(unittest.TestCase):
             handler.headers = Message(); handler.headers['Host'] = '192.168.1.50:8778'
             with patch.object(agent.time, 'monotonic', return_value=10.0):
                 self.assertTrue(handler.allowed())
+
+    def test_guide_music_streams_via_audio_file_option_and_proxy_allows_mp3_upload_size(self):
+        class MusicGuideStream:
+            def __init__(self):
+                self.activated = []
+            def activate(self, path, music_path=None):
+                self.activated.append((path, music_path))
+                self._has = bool(music_path)
+                return 'http://127.0.0.1:19999/s/guide.raw?gen=1'
+            def music_url(self):
+                return 'http://127.0.0.1:19999/s/guide.mp3?gen=1' if self._has else None
+
+        with tempfile.TemporaryDirectory() as directory:
+            mp3 = Path(directory) / 'guide-music.mp3'
+            mp3.write_bytes(b'ID3\x03\x00\x00\x00\x00\x00\x00\xff\xfb\x90\x64' + b'\x00' * 32)
+            commands = []
+            player = SimpleNamespace(ensure=lambda: False, modern=True, command=lambda cmd: commands.append(cmd))
+            stream = MusicGuideStream()
+            with patch.object(agent, 'local_hosts', return_value={'pi.local'}):
+                receiver = agent.Agent({'server': 'http://127.0.0.1:8779', 'token': 'x'}, player, guide_stream=stream)
+            receiver.apply({
+                'revision': 'gm1', 'mode': 'guide',
+                'guidePath': '/run/channelbox-core/guide.json',
+                'guideMusicPath': str(mp3),
+                'feedback': {'power': True, 'channel': 42, 'title': 'TV GUIDE'},
+            })
+            load_cmd = next(c for c in commands if c[0] == 'loadfile')
+            self.assertIn('audio-file=http://127.0.0.1:19999/s/guide.mp3?gen=1,aid=auto', load_cmd[-1])
+
+        upload = self.handler('/api/guide-music', 'POST', 'http://pi.local:8778', body=b'ID3' + b'\x00' * 16)
+        upload.headers.replace_header('Content-Length', str(agent.MAX_BODY + 1024))
+        upload.headers['X-ChannelBox-Filename'] = 'theme.mp3'
+        calls = []
+        def open_upload(req, timeout):
+            calls.append((req, timeout))
+            return Upstream(b'{"ok":true}')
+        upload.rfile = io.BytesIO(b'ID3' + b'\x00' * (agent.MAX_BODY + 1024 - 3))
+        with patch.object(agent.OPENER, 'open', side_effect=open_upload):
+            upload.dispatch()
+        self.assertEqual(upload.status, 200)
+        self.assertEqual(calls[0][1], 30)
+        self.assertEqual(calls[0][0].get_header('X-channelbox-filename'), 'theme.mp3')
 
 if __name__=='__main__':unittest.main()

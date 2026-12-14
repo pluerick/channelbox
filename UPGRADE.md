@@ -1,4 +1,8 @@
-# Migrate to standalone ChannelBox 0.5.17
+# Migrate to standalone ChannelBox 0.5.18
+
+0.5.18 adds looping TV Guide (`042`) background MP3 music upload and crisp vector weather icons across both Raspberry Pi and Windows dev:
+- Upload or remove an MP3 track from the **Device** tab (`POST /api/guide-music` / `POST /api/guide-music/remove`); it loops seamlessly whenever Channel `042` (TV Guide) is active.
+- Renders multi-color broadcast vector weather icons (Cairo on Pi, ASS vectors on Windows dev) inside the 3-day TV Guide weather cards.
 
 0.5.17 adds zero-config Wi-Fi Setup Mode, unique multi-device hostnames (`channelbox-XXXX`), streamlined `channelbox` user installation, and cloneable SD image preparation while preserving all `0.5.11`–`0.5.16` performance and UI features:
 - Automatically launches a **`ChannelBox-XXXX`** Wi-Fi Setup Hotspot + captive portal (`http://10.42.0.1`) with live HDMI setup/connected screens whenever no Wi-Fi connection is available.
@@ -98,7 +102,7 @@ bash ~/channelbox-standalone/pi/install-standalone.sh
 ```
 
 From Windows Command Prompt, run `ChannelBox.cmd` to start or refresh the PC preview. Confirm
-both app and display show 0.5.17. Native decode speed and SMB seek latency still
+both app and display show 0.5.18. Native decode speed and SMB seek latency still
 depend on the file, decoder and network; the patch does not transcode media.
 
 This release **requires a Pi update**. The old PC-server updater is replaced by
@@ -172,7 +176,7 @@ private. It checks the bundle and module imports before stopping services.
 
 ## Verify and retire Docker
 
-Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.17**. Check a
+Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.18**. Check a
 video, guide 042, channel surfing, power/buttons/IR, and USB or SD folders.
 USB/SD playback should work with the PC shut down. SMB playback still needs its
 file server. The first boot creates a fresh lineup using H.264 files.

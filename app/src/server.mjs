@@ -26,17 +26,40 @@ import { ScanPacer } from './scan-pacer.mjs';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const VERSION = readJSON(path.join(ROOT, 'package.json'), {}).version || 'unknown';
+const MAX_GUIDE_MUSIC_BYTES = 20 * 1024 * 1024;
+function isMp3Buffer(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 16) return false;
+  if (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) return true;
+  return buf[0] === 0xFF && (buf[1] & 0xE0) === 0xE0;
+}
+function sanitizeMp3Name(raw) {
+  const base = path.basename(String(raw || '').trim()).replace(/[\x00-\x1f<>:"/\\|?*]+/g, '_').replace(/^\.+/, '').slice(0, 80);
+  if (!base) return 'guide-music.mp3';
+  return base.toLowerCase().endsWith('.mp3') ? base : `${base}.mp3`;
+}
+async function readBinaryBody(req, maxBytes) {
+  const chunks = []; let bytes = 0;
+  for await (const chunk of req) {
+    bytes += chunk.length;
+    if (bytes > maxBytes) throw Object.assign(new Error('File exceeds the 20 MB limit.'), { status: 413 });
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
 const local = address => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
 const equal = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA || path.join(root, 'runtime'), simulate = false, remote = process.env.CHANNELBOX_DEVICE === '1', guideOptions = {}, storage:providedStorage, publicHosts = [], deferInitialSave = false, network: providedNetwork, vault: providedVault } = {}) {
   const stateFile = path.join(dataDir, 'state.json');
   const catalogFile = path.join(dataDir, 'catalog.json');
+  const guideMusicFile = path.join(dataDir, 'guide-music.mp3');
   const saved = readJSON(stateFile, {});
   const secret = saved.secret || randomBytes(32).toString('hex');
   const pairingCode = saved.pairingCode || randomBytes(6).toString('hex').toUpperCase();
   const deviceToken = saved.deviceToken || randomBytes(32).toString('hex');
   const settings = { fullscreen: false, ...(saved.settings || {}), simulate };
+  const activeGuideMusicPath = () => fsSync.existsSync(guideMusicFile) ? guideMusicFile : null;
+  const guideMusicState = () => ({ configured: Boolean(activeGuideMusicPath()), filename: activeGuideMusicPath() ? (settings.guideMusicName || 'guide-music.mp3') : '' });
   const development=!remote&&process.env.CHANNELBOX_DEV==='1';
   if(development){settings.fullscreen=false;settings.windowTitle='ChannelBox Dev';}
   let controller, demoRunning = false, demoError = '', closing = false, configuring = false, persistenceReady = !deferInitialSave;
@@ -64,7 +87,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   function save({ catalog = false } = {}) {
     if (!persistenceReady) return;
     const { items: _items, rejected: _rejected, ...libraryState } = library.data();
-    const stateValue={ version: 1, secret, pairingCode, lastBootId, ...(remote ? { deviceToken } : {}), settings: { fullscreen: settings.fullscreen, ...guideData.settings() },
+    const stateValue={ version: 1, secret, pairingCode, lastBootId, ...(remote ? { deviceToken } : {}), settings: { fullscreen: settings.fullscreen, ...(settings.guideMusicName ? { guideMusicName: settings.guideMusicName } : {}), ...guideData.settings() },
       power: controller?.power || false, schedule: { ...scheduler.data, pool: [] }, library: libraryState, ir: infrared.data() };
     const shouldWriteCatalog = catalog || !catalogPersisted;
     const catalogValue = shouldWriteCatalog ? { version: 1, items: library.items, rejected: library.rejected } : null;
@@ -166,6 +189,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
       sources: publicSources(), scan: library.status, rejectedCount:library.rejected.length, demo: { running: demoRunning, error: demoError },
       tools,
       addresses, controlUrls,
+      guideMusic: guideMusicState(),
       hostname: os.hostname(), ir: infrared.state(), settings:guideData.settings(), version: VERSION };
   }
   function guideSnapshot() {
@@ -196,6 +220,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   }
   const runtime=process.env.CHANNELBOX_RUNTIME||path.join(dataDir,'runtime');
   player.guidePath=path.join(runtime,'guide.json');
+  player.guideMusicPath=activeGuideMusicPath;
   let guideSignature='';
   player.prepareGuide=()=>{const value=guideSnapshot(),signature=JSON.stringify([value.channels,value.online,value.scroll,Math.floor(value.now/60000)]);if(signature!==guideSignature){writeJSON(player.guidePath,value,{backup:false,sync:false});guideSignature=signature;}};
   const server = http.createServer(async (req, res) => {
@@ -283,7 +308,30 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
           return reply(res, 200, { ok: true }, { 'Set-Cookie': `channelbox=${secret}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000` });
         }
         if (!authed(req)) return reply(res, 401, { error: 'Pair this remote first.' });
+        if (endpoint === '/api/guide-music') {
+          const buf = await readBinaryBody(req, MAX_GUIDE_MUSIC_BYTES);
+          if (!isMp3Buffer(buf)) return reply(res, 400, { error: 'Upload a valid MP3 audio file.' });
+          await fs.mkdir(dataDir, { recursive: true });
+          const tmp = guideMusicFile + '.tmp';
+          await fs.writeFile(tmp, buf, { mode: 0o644 });
+          await fs.rename(tmp, guideMusicFile);
+          settings.guideMusicName = sanitizeMp3Name(req.headers['x-channelbox-filename']);
+          save();
+          if (controller.power && scheduler.data.selected === 42) {
+            controller.revision++; controller.lastKey = null; void controller.tick(); notifyDevice();
+          }
+          return reply(res, 200, { ok: true, guideMusic: guideMusicState() });
+        }
         const data = await body(req);
+        if (endpoint === '/api/guide-music/remove') {
+          await fs.rm(guideMusicFile, { force: true });
+          delete settings.guideMusicName;
+          save();
+          if (controller.power && scheduler.data.selected === 42) {
+            controller.revision++; controller.lastKey = null; void controller.tick(); notifyDevice();
+          }
+          return reply(res, 200, { ok: true, guideMusic: guideMusicState() });
+        }
         if(endpoint==='/api/dev/stop'&&development&&local(req.socket.remoteAddress)){
           reply(res,200,{ok:true});setImmediate(()=>server.emit('requested-stop'));return;
         }

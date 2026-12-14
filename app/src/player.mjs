@@ -195,7 +195,14 @@ export class Player {
     const requested=++this.generation;this.livePosition=null;
     this.prepareGuide();await this.connect();if(requested!==this.generation)return;
     this.nativeGuide=true;this.loading=false;
-    await this.command(['stop']);await this.command(['script-message','channelbox-guide',this.guidePath]);
+    const music=this.guideMusicPath?.();
+    if(music){
+      await this.command(this.modern ? ['loadfile',music,'replace',-1,'loop-file=inf,vid=no'] : ['loadfile',music,'replace','loop-file=inf,vid=no']);
+      await this.command(['set_property','pause',false]);
+    }else{
+      await this.command(['stop']);
+    }
+    await this.command(['script-message','channelbox-guide',this.guidePath]);
   }
   async empty(){this.loading=false;await this.standby();if(this.feedback)this.preview(this.feedback);}
   async fullscreen() {

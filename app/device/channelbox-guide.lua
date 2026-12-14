@@ -14,6 +14,75 @@ end
 local function text(x,y,size,value,color,clip)
   return string.format('{\\r\\an7\\pos(%d,%d)\\fs%d\\bord0\\shad0\\1c&H%s&%s}%s\n',math.floor(x),math.floor(y),size,color or 'FFFFFF',clip or '',safe(value))
 end
+local function draw_shape(x,y,color,path_str)
+  return string.format('{\\r\\an7\\pos(%d,%d)\\bord0\\shad0\\1c&H%s&\\p1}%s{\\p0}\n',math.floor(x),math.floor(y),color,path_str)
+end
+local function ass_circle(cx,cy,r)
+  local k=r*0.55228
+  return string.format('m %.1f %.1f b %.1f %.1f %.1f %.1f %.1f %.1f b %.1f %.1f %.1f %.1f %.1f %.1f b %.1f %.1f %.1f %.1f %.1f %.1f b %.1f %.1f %.1f %.1f %.1f %.1f ',
+    cx+r,cy, cx+r,cy+k, cx+k,cy+r, cx,cy+r,
+    cx-k,cy+r, cx-r,cy+k, cx-r,cy,
+    cx-r,cy-k, cx-k,cy-r, cx,cy-r,
+    cx+k,cy-r, cx+r,cy-k, cx+r,cy)
+end
+local function ass_cloud(ox,oy,s,color)
+  return draw_shape(ox,oy,color,
+    ass_circle(10*s,14*s,7.5*s)..
+    ass_circle(18*s,9.5*s,9*s)..
+    ass_circle(26.5*s,13.5*s,7*s)..
+    string.format('m %.1f %.1f l %.1f %.1f %.1f %.1f %.1f %.1f ',9*s,12*s,27*s,12*s,27*s,21.5*s,9*s,21.5*s))
+end
+local function ass_sun(x,y,cx,cy,r,ray,color)
+  local parts={ass_circle(cx,cy,r)}
+  for i=0,7 do
+    local a=i*(math.pi/4)
+    local ca,sa=math.cos(a),math.sin(a)
+    local nx,ny=-sa*1.2,ca*1.2
+    local x1,y1=cx+ca*(r+2.8),cy+sa*(r+2.8)
+    local x2,y2=cx+ca*(r+2.8+ray),cy+sa*(r+2.8+ray)
+    parts[#parts+1]=string.format('m %.1f %.1f l %.1f %.1f %.1f %.1f %.1f %.1f ',x1-nx,y1-ny,x2-nx,y2-ny,x2+nx,y2+ny,x1+nx,y1+ny)
+  end
+  return draw_shape(x,y,color,table.concat(parts))
+end
+local function infer_icon(day)
+  local icon=tostring(day.icon or ''):lower()
+  if icon~='' then return icon end
+  local cond=tostring(day.condition or ''):lower()
+  if cond=='' or cond=='?' then return 'unknown' end
+  if cond:find('thunder',1,true) then return 'storm' end
+  if cond:find('snow',1,true) then return 'snow' end
+  if cond:find('drizzle',1,true) then return 'drizzle' end
+  if cond:find('rain',1,true) or cond:find('shower',1,true) then return 'rain' end
+  if cond:find('fog',1,true) then return 'fog' end
+  if cond:find('overcast',1,true) then return 'cloudy' end
+  if cond:find('partly',1,true) then return 'partly-cloudy' end
+  if cond:find('mostly clear',1,true) then return 'mostly-sunny' end
+  if cond:find('clear',1,true) then return 'sun' end
+  return 'unknown'
+end
+local function weather_icon(x,y,icon)
+  local sun='40D6FF';local cloud='FFF7F2';local shade='E6C4AE';local rain='FFD170';local snow='FFF5E0';local fog='EDDBCC';local bolt='47DBFF'
+  if icon=='sun' then return ass_sun(x,y,23,21,8.5,5.2,sun) end
+  if icon=='mostly-sunny' then return ass_sun(x,y,27,16,7.5,4.2,sun)..ass_cloud(x+5,y+17,0.78,cloud) end
+  if icon=='partly-cloudy' then return ass_sun(x,y,29,15,7,4,sun)..ass_cloud(x+4,y+14,0.96,cloud) end
+  if icon=='cloudy' then return ass_cloud(x+12,y+8,0.85,shade)..ass_cloud(x+3,y+14,0.95,cloud) end
+  if icon=='fog' then
+    return ass_cloud(x+6,y+5,0.9,shade)..draw_shape(x,y,fog,'m 6 28 l 40 28 40 31 6 31 m 9 34 l 37 34 37 37 9 37 m 7 40 l 39 40 39 43 7 43')
+  end
+  if icon=='drizzle' then
+    return ass_cloud(x+6,y+4,0.92,shade)..draw_shape(x,y,rain,ass_circle(14,31,2.1)..ass_circle(23,31,2.1)..ass_circle(32,31,2.1)..ass_circle(12,38,2.0)..ass_circle(21,38,2.0)..ass_circle(30,38,2.0))
+  end
+  if icon=='rain' then
+    return ass_cloud(x+6,y+4,0.94,shade)..draw_shape(x,y,rain,'m 13 27 l 16 27 12 39 9 39 m 22 27 l 25 27 21 39 18 39 m 31 27 l 34 27 30 39 27 39')
+  end
+  if icon=='snow' then
+    return ass_cloud(x+6,y+4,0.92,shade)..draw_shape(x,y,snow,ass_circle(14,31,2.4)..ass_circle(23,36,2.4)..ass_circle(32,31,2.4)..ass_circle(23,29,2.4))
+  end
+  if icon=='storm' then
+    return ass_cloud(x+6,y+3,0.94,shade)..draw_shape(x,y,bolt,'m 24 23 l 29.5 23 23.5 30.5 29 30.5 18 42 22.5 33 17 33')
+  end
+  return ''
+end
 local function rounded(t) return math.floor(t/1800000+.5)*1800000 end
 local function program_cells(row,start)
   if row.kind=='guide' or row.kind=='empty' then return {{a=0,b=3,title=row.title or 'NO PROGRAM'}} end
@@ -67,8 +136,9 @@ local function draw()
       local x=687+(i-1)*194;local day=weather[i] or {}
       header[#header+1]=rect(x,10,184,118,'6A3920')
       header[#header+1]=text(x+10,18,16,day.label or ({'TODAY','TOMORROW','NEXT DAY'})[i],'99ECFF')
-      header[#header+1]=text(x+10,48,22,'H '..tostring(day.high or '?')..'  L '..tostring(day.low or '?')..' F')
-      header[#header+1]=text(x+10,87,17,day.condition or '?')
+      header[#header+1]=weather_icon(x+128,12,infer_icon(day))
+      header[#header+1]=text(x+10,58,21,'H '..tostring(day.high or '?')..'  L '..tostring(day.low or '?')..' F')
+      header[#header+1]=text(x+10,90,16,day.condition or '?','FFFFFF',string.format('\\clip(%d,86,%d,122)',x+6,x+178))
     end
     header[#header+1]=text(693,136,16,(online.location or '?')..' / '..(online.zipCode or 'ZIP ?'),'F4D9C8')
     header[#header+1]=rect(0,180,1280,42,'944C3E')

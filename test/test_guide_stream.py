@@ -1,4 +1,5 @@
 import importlib.util
+import inspect
 import json
 from pathlib import Path
 import sys
@@ -17,6 +18,7 @@ spec.loader.exec_module(guide_stream)
 class FakeCanvas:
     def __init__(self):
         self.renders = []
+        self.icons = []
         self.closed = False
 
     def measure_text(self, size, value):
@@ -32,7 +34,13 @@ class FakeCanvas:
         def draw_text(x, y, size, value, rgb, clip=None):
             texts.append(str(value))
 
-        draw_fn(fill_rect, draw_text)
+        def draw_icon(x, y, icon):
+            self.icons.append((x, y, icon))
+
+        if len(inspect.signature(draw_fn).parameters) >= 3:
+            draw_fn(fill_rect, draw_text, draw_icon)
+        else:
+            draw_fn(fill_rect, draw_text)
         tag = (w, h, tuple(texts[:2]))
         self.renders.append(tag)
         # Deterministic pixel byte derived from first text string so tests can verify
@@ -95,7 +103,7 @@ class GuideStreamTests(unittest.TestCase):
                 'headers': ['3:00 PM', '3:30 PM', '4:00 PM'],
                 'scroll': {'startedAt': now, 'offsetRows': 0, 'pixelsPerSecond': 22},
                 'online': {
-                    'weather': [{'label': 'TODAY', 'high': 72, 'low': 50, 'condition': 'Clear'}],
+                    'weather': [{'label': 'TODAY', 'high': 72, 'low': 50, 'condition': 'Clear', 'icon': 'sun'}],
                     'location': 'Austin',
                     'zipCode': '78701',
                     'headlines': ['Breaking local headline story for ticker width check'],
@@ -124,6 +132,7 @@ class GuideStreamTests(unittest.TestCase):
             render_count_before = len(canvas.renders)
             renderer.render_frame(now + 60, tick=0.06)
             self.assertEqual(len(canvas.renders), render_count_before)
+            self.assertEqual(canvas.icons[0][2], 'sun')
 
             # Scroll through >20 rows and ensure LRU cache never exceeds ROW_CACHE_LIMIT (16).
             for sec in range(4, 90, 3):
@@ -172,6 +181,36 @@ class GuideStreamTests(unittest.TestCase):
                     urllib.request.urlopen(url, timeout=5)
                 self.assertEqual(ctx2.exception.code, 503)
                 self.assertTrue(all(c.closed for c in created))
+            finally:
+                srv.close()
+
+    def test_extract_mp3_audio_frames_and_music_stream_looping(self):
+        # Build synthetic ID3v2 header (10 + 5 bytes) + MPEG frames + ID3v1 tail
+        id3v2 = b'ID3\x03\x00\x00\x00\x00\x00\x05hello'
+        frames = b'\xff\xfb\x90\x64' + b'\xaa\xbb' * 20
+        id3v1 = b'TAG' + b'\x00' * 125
+        stripped = guide_stream.extract_mp3_audio_frames(id3v2 + frames + id3v1)
+        self.assertEqual(stripped, frames)
+
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            guide_file = tmp / 'guide.json'
+            mp3_file = tmp / 'guide-music.mp3'
+            now = 1800000000000
+            guide_file.write_text(json.dumps({'now': now, 'channels': []}), encoding='utf-8')
+            mp3_file.write_bytes(id3v2 + frames + id3v1)
+
+            srv = guide_stream.GuideStreamServer(canvas_factory=FakeCanvas, max_frames=1)
+            try:
+                srv.activate(guide_file, music_path=mp3_file)
+                music_url = srv.music_url()
+                self.assertIsNotNone(music_url)
+                with urllib.request.urlopen(music_url, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    chunk = resp.read(len(frames) * 3)
+                self.assertEqual(chunk, frames * 3)
+                srv.deactivate()
+                self.assertIsNone(srv.music_url())
             finally:
                 srv.close()
 

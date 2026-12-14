@@ -1,9 +1,22 @@
 const names = new Map([[0,'Clear'],[1,'Mostly clear'],[2,'Partly cloudy'],[3,'Overcast'],[45,'Fog'],[48,'Fog'],[51,'Drizzle'],[53,'Drizzle'],[55,'Drizzle'],[56,'Freezing drizzle'],[57,'Freezing drizzle'],[61,'Rain'],[63,'Rain'],[65,'Heavy rain'],[66,'Freezing rain'],[67,'Freezing rain'],[71,'Snow'],[73,'Snow'],[75,'Heavy snow'],[77,'Snow grains'],[80,'Showers'],[81,'Showers'],[82,'Heavy showers'],[85,'Snow showers'],[86,'Snow showers'],[95,'Thunderstorms'],[96,'Thunderstorms'],[99,'Thunderstorms']]);
+export function weatherIcon(code) {
+  if (code === 0) return 'sun';
+  if (code === 1) return 'mostly-sunny';
+  if (code === 2) return 'partly-cloudy';
+  if (code === 3) return 'cloudy';
+  if (code === 45 || code === 48) return 'fog';
+  if ([51, 53, 55, 56, 57].includes(code)) return 'drizzle';
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return 'rain';
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return 'snow';
+  if ([95, 96, 99].includes(code)) return 'storm';
+  return 'unknown';
+}
 export function forecastRows(daily={}) {
   return ['TODAY','TOMORROW','NEXT DAY'].map((label,i)=>({label,date:daily.time?.[i]||null,
     high:Number.isFinite(daily.temperature_2m_max?.[i])?Math.round(daily.temperature_2m_max[i]):null,
     low:Number.isFinite(daily.temperature_2m_min?.[i])?Math.round(daily.temperature_2m_min[i]):null,
-    condition:names.get(daily.weather_code?.[i])||'?'}));
+    condition:names.get(daily.weather_code?.[i])||'?',
+    icon:weatherIcon(daily.weather_code?.[i])}));
 }
 const decode=s=>s.replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/,'$1').replace(/<[^>]*>/g,'').replace(/&#(x[\da-f]+|\d+);/gi,(_,n)=>{const code=n[0].toLowerCase()==='x'?parseInt(n.slice(1),16):Number(n);return code>0&&code<=0x10ffff?String.fromCodePoint(code):'';}).replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/[\x00-\x1f]/g,' ').trim().slice(0,240);
 export function rssHeadlines(xml) { return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(m=>decode(m[1].match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]||'')).filter(Boolean).slice(0,40); }

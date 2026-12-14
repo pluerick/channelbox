@@ -30,7 +30,7 @@ try:
 except ImportError:
     GuideStreamServer = None
 
-CLIENT_VERSION = '0.5.17'
+CLIENT_VERSION = '0.5.18'
 WIFI_STATUS_PATH = Path('/run/channelbox-wifi/status.json')
 
 def log(message):
@@ -48,6 +48,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 MAX_BODY = 1024 * 1024
+MAX_UPLOAD_BODY = 20 * 1024 * 1024
 
 def server_url(value):
     parsed = urllib.parse.urlsplit(value.strip())
@@ -575,12 +576,21 @@ class Agent:
             elif desired['mode'] == 'guide':
                 guide = desired.get('guidePath','')
                 if not guide.startswith('/') or '\0' in guide: raise ValueError('Invalid local guide file')
+                music_path = desired.get('guideMusicPath')
+                if music_path:
+                    if not isinstance(music_path, str) or '\0' in music_path or (os.name != 'nt' and not music_path.startswith('/')) or not Path(music_path).is_file():
+                        music_path = None
                 if self.guide_stream is not None:
                     self._loading_active = False
                     self.playing_revision = None
-                    url = self.guide_stream.activate(guide)
+                    try:
+                        url = self.guide_stream.activate(guide, music_path=music_path)
+                    except TypeError:
+                        url = self.guide_stream.activate(guide)
+                    audio_url = self.guide_stream.music_url() if music_path and hasattr(self.guide_stream, 'music_url') else None
+                    audio_opt = f'audio-file={audio_url},aid=auto' if audio_url else 'aid=no'
                     opts = ('demuxer=rawvideo,demuxer-rawvideo-w=1280,demuxer-rawvideo-h=720,'
-                            'demuxer-rawvideo-mp-format=yuv420p,demuxer-rawvideo-fps=20,cache=yes,cache-secs=0.3,aid=no')
+                            f'demuxer-rawvideo-mp-format=yuv420p,demuxer-rawvideo-fps=20,cache=yes,cache-secs=0.3,{audio_opt}')
                     command = ['loadfile', url, 'replace']
                     if getattr(self.player, 'modern', False): command.append(-1)
                     self.player.command(command + [opts])
@@ -590,7 +600,12 @@ class Agent:
                     self.display.update(desired['feedback'], False)
                 else:
                     self._loading_active = False
-                    self.player.command(['stop'])
+                    if music_path:
+                        cmd = ['loadfile', music_path, 'replace']
+                        if getattr(self.player, 'modern', False): cmd.append(-1)
+                        self.player.command(cmd + ['loop-file=inf,vid=no'])
+                    else:
+                        self.player.command(['stop'])
                     self.player.command(['set_property', 'pause', False])
                     self.player.command(['script-message','channelbox-guide',guide])
                     self.in_guide = True
@@ -811,19 +826,21 @@ def handler_for(agent):
                 origin = self.headers.get('Origin')
                 if origin and origin != 'http://' + self.headers.get('Host', ''):
                     self.send_bytes(403, b'{"error":"Origin rejected."}'); return
+            limit = MAX_UPLOAD_BODY if path == '/api/guide-music' else MAX_BODY
             try: length = int(self.headers.get('Content-Length', '0'))
-            except ValueError: length = MAX_BODY + 1
-            if length < 0 or length > MAX_BODY:
+            except ValueError: length = limit + 1
+            if length < 0 or length > limit:
                 self.send_bytes(413, b'{"error":"Request too large."}'); return
             payload = self.rfile.read(length) if self.command == 'POST' else None
             headers = {'Accept': self.headers.get('Accept', '*/*'), 'X-ChannelBox-Phone':'1'}
             if self.headers.get('Cookie'): headers['Cookie'] = self.headers['Cookie']
+            if self.headers.get('X-ChannelBox-Filename'): headers['X-ChannelBox-Filename'] = self.headers['X-ChannelBox-Filename']
             if payload is not None:
                 headers['Content-Type'] = self.headers.get('Content-Type', 'application/json')
                 headers['Origin'] = agent.base
             try:
                 request = urllib.request.Request(agent.base + self.path, data=payload, headers=headers, method=self.command)
-                try: upstream = OPENER.open(request, timeout=15)
+                try: upstream = OPENER.open(request, timeout=30 if path == '/api/guide-music' else 15)
                 except urllib.error.HTTPError as error: upstream = error
                 with upstream:
                     body = upstream.read(32 * 1024 * 1024 + 1)

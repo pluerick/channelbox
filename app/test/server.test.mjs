@@ -517,3 +517,48 @@ test('library catalog splits into catalog.json, skips rewrite on channel tunes, 
   assert.equal(migrated.library.items.length, 1);
   assert.ok(JSON.parse(await fs.readFile(path.join(legacyDir, 'catalog.json'), 'utf8')).items.length === 1);
 });
+
+test('guide music MP3 can be uploaded, exposed on channel 042, validated, and removed', async t => {
+  const { app, dir, get, post } = await fixture(t, { remote: true });
+  const upload = (buf, filename) => new Promise(resolve => {
+    const req = Readable.from([buf]);
+    Object.assign(req, { method: 'POST', url: '/api/guide-music', socket: { remoteAddress: '127.0.0.1' },
+      headers: { host: 'localhost:8778', 'content-type': 'audio/mpeg', 'x-channelbox-filename': filename } });
+    const responseHeaders = new Map(); let status = 200;
+    const res = {
+      headersSent: false,
+      setHeader(k, v) { responseHeaders.set(k.toLowerCase(), v); },
+      writeHead(code, values = {}) { status = code; this.headersSent = true; for (const [k, v] of Object.entries(values)) this.setHeader(k, v); },
+      end(value = '') { resolve({ status, json: async () => JSON.parse(String(value)) }); }
+    };
+    app.server.emit('request', req, res);
+  });
+
+  const invalid = await upload(Buffer.from('not an mp3 audio payload at all'), 'bad.txt');
+  assert.equal(invalid.status, 400);
+
+  const mp3 = Buffer.concat([Buffer.from('ID3\x03\x00\x00\x00\x00\x00\x00'), Buffer.from([0xFF, 0xFB, 0x90, 0x64]), Buffer.alloc(64)]);
+  const ok = await upload(mp3, '../Retro Theme!!.mp3');
+  assert.equal(ok.status, 200);
+  const okJson = await ok.json();
+  assert.equal(okJson.guideMusic.configured, true);
+  assert.equal(okJson.guideMusic.filename, 'Retro Theme!!.mp3');
+
+  const status = await (await get('/api/status')).json();
+  assert.equal(status.guideMusic.configured, true);
+  assert.equal(status.guideMusic.filename, 'Retro Theme!!.mp3');
+
+  await post('/api/control', { action: 'power' });
+  await post('/api/control', { action: 'tune', channel: 42 });
+  await app.controller.tick();
+  const enroll = await request(app, '/api/device/enroll', { method: 'POST', data: { code: app.pairingCode } });
+  const deviceHeaders = { Authorization: `Bearer ${(await enroll.json()).token}` };
+  const instruction = await (await request(app, '/api/device/state', { headers: deviceHeaders })).json();
+  assert.equal(instruction.mode, 'guide');
+  assert.equal(instruction.guideMusicPath, path.join(dir, 'guide-music.mp3'));
+
+  const removed = await post('/api/guide-music/remove', {});
+  assert.equal(removed.status, 200);
+  assert.equal((await removed.json()).guideMusic.configured, false);
+  await assert.rejects(fs.access(path.join(dir, 'guide-music.mp3')));
+});

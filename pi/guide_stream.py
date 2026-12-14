@@ -4,6 +4,7 @@ from collections import OrderedDict
 import ctypes
 import ctypes.util
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import inspect
 import json
 import math
 import os
@@ -54,6 +55,73 @@ COLOR_DAY_LABEL = (0xFF / 255.0, 0xEC / 255.0, 0x99 / 255.0)
 COLOR_LOCATION = (0xC8 / 255.0, 0xD9 / 255.0, 0xF4 / 255.0)
 COLOR_COLUMN_HDR = (0xFF / 255.0, 0xFF / 255.0, 0xAA / 255.0)
 COLOR_CH_NUM = (0xFF / 255.0, 0xF5 / 255.0, 0xA1 / 255.0)
+
+ICON_SUN = (1.0, 0.84, 0.25)
+ICON_CLOUD = (0.95, 0.97, 1.0)
+ICON_CLOUD_SHADE = (0.68, 0.77, 0.90)
+ICON_RAIN = (0.44, 0.82, 1.0)
+ICON_SNOW = (0.88, 0.96, 1.0)
+ICON_BOLT = (1.0, 0.88, 0.30)
+ICON_FOG = (0.76, 0.84, 0.93)
+
+
+def extract_mp3_audio_frames(raw):
+    """Strip ID3v2/ID3v1 tags and return MPEG frames cleanly for gapless looping."""
+    if not raw:
+        return b''
+    start = 0
+    if len(raw) >= 10 and raw[:3] == b'ID3':
+        size_bytes = raw[6:10]
+        tag_size = (
+            ((size_bytes[0] & 0x7F) << 21)
+            | ((size_bytes[1] & 0x7F) << 14)
+            | ((size_bytes[2] & 0x7F) << 7)
+            | (size_bytes[3] & 0x7F)
+        )
+        start = min(len(raw), 10 + tag_size)
+    end = len(raw)
+    if end - start >= 128 and raw[end - 128 : end - 125] == b'TAG':
+        end -= 128
+    # Align start to first MPEG audio sync word if present.
+    pos = start
+    limit = min(end - 1, start + 4096)
+    while pos < limit:
+        if raw[pos] == 0xFF and (raw[pos + 1] & 0xE0) == 0xE0:
+            start = pos
+            break
+        pos += 1
+    trimmed = raw[start:end]
+    return trimmed if trimmed else raw
+
+
+def infer_weather_icon(day):
+    if not isinstance(day, dict):
+        return 'unknown'
+    icon = str(day.get('icon') or '').strip().lower()
+    if icon in ('sun', 'mostly-sunny', 'partly-cloudy', 'cloudy', 'fog', 'drizzle', 'rain', 'snow', 'storm', 'unknown'):
+        return icon
+    cond = str(day.get('condition') or '').strip().lower()
+    if not cond or cond == '?':
+        return 'unknown'
+    if 'thunder' in cond:
+        return 'storm'
+    if 'snow' in cond:
+        return 'snow'
+    if 'drizzle' in cond:
+        return 'drizzle'
+    if 'rain' in cond or 'shower' in cond:
+        return 'rain'
+    if 'fog' in cond:
+        return 'fog'
+    if 'overcast' in cond:
+        return 'cloudy'
+    if 'partly' in cond:
+        return 'partly-cloudy'
+    if 'mostly clear' in cond:
+        return 'mostly-sunny'
+    if 'clear' in cond:
+        return 'sun'
+    return 'unknown'
 
 
 def _safe_text(value):
@@ -156,6 +224,12 @@ class _NativeCanvas:
         cairo.cairo_rectangle.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_double]
         cairo.cairo_fill.argtypes = [ctypes.c_void_p]
         cairo.cairo_move_to.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_double]
+        cairo.cairo_line_to.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_double]
+        cairo.cairo_close_path.argtypes = [ctypes.c_void_p]
+        cairo.cairo_arc.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_double]
+        cairo.cairo_set_line_width.argtypes = [ctypes.c_void_p, ctypes.c_double]
+        cairo.cairo_set_line_cap.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        cairo.cairo_stroke.argtypes = [ctypes.c_void_p]
         cairo.cairo_save.argtypes = [ctypes.c_void_p]
         cairo.cairo_restore.argtypes = [ctypes.c_void_p]
         cairo.cairo_clip.argtypes = [ctypes.c_void_p]
@@ -274,8 +348,91 @@ class _NativeCanvas:
             pangocairo.pango_cairo_show_layout(cr, layout)
             cairo.cairo_restore(cr)
 
+        def _draw_cloud(ox, oy, scale, rgb):
+            cairo.cairo_set_source_rgb(cr, rgb[0], rgb[1], rgb[2])
+            for dx, dy, rad in ((10, 14, 7.5), (18, 9.5, 9.0), (26.5, 13.5, 7.0)):
+                cairo.cairo_arc(cr, ox + dx * scale, oy + dy * scale, rad * scale, 0.0, 2.0 * math.pi)
+                cairo.cairo_fill(cr)
+            cairo.cairo_rectangle(cr, ox + 9.0 * scale, oy + 12.0 * scale, 18.0 * scale, 9.5 * scale)
+            cairo.cairo_fill(cr)
+
+        def _draw_sun(cx, cy, rad, ray_len, rgb):
+            cairo.cairo_set_source_rgb(cr, rgb[0], rgb[1], rgb[2])
+            cairo.cairo_arc(cr, cx, cy, rad, 0.0, 2.0 * math.pi)
+            cairo.cairo_fill(cr)
+            cairo.cairo_set_line_width(cr, 2.4)
+            cairo.cairo_set_line_cap(cr, 1)  # CAIRO_LINE_CAP_ROUND
+            for k in range(8):
+                ang = k * (math.pi / 4.0)
+                cairo.cairo_move_to(cr, cx + math.cos(ang) * (rad + 2.8), cy + math.sin(ang) * (rad + 2.8))
+                cairo.cairo_line_to(cr, cx + math.cos(ang) * (rad + 2.8 + ray_len), cy + math.sin(ang) * (rad + 2.8 + ray_len))
+                cairo.cairo_stroke(cr)
+
+        def draw_icon(x, y, icon):
+            if not icon or icon == 'unknown':
+                return
+            cairo.cairo_save(cr)
+            if icon == 'sun':
+                _draw_sun(x + 23.0, y + 21.0, 8.5, 5.5, ICON_SUN)
+            elif icon == 'mostly-sunny':
+                _draw_sun(x + 27.0, y + 16.0, 7.5, 4.5, ICON_SUN)
+                _draw_cloud(x + 5.0, y + 17.0, 0.78, ICON_CLOUD)
+            elif icon == 'partly-cloudy':
+                _draw_sun(x + 29.0, y + 15.0, 7.0, 4.2, ICON_SUN)
+                _draw_cloud(x + 4.0, y + 14.0, 0.96, ICON_CLOUD)
+            elif icon == 'cloudy':
+                _draw_cloud(x + 12.0, y + 8.0, 0.85, ICON_CLOUD_SHADE)
+                _draw_cloud(x + 3.0, y + 14.0, 0.95, ICON_CLOUD)
+            elif icon == 'fog':
+                _draw_cloud(x + 6.0, y + 5.0, 0.90, ICON_CLOUD_SHADE)
+                cairo.cairo_set_source_rgb(cr, ICON_FOG[0], ICON_FOG[1], ICON_FOG[2])
+                cairo.cairo_set_line_width(cr, 2.8)
+                cairo.cairo_set_line_cap(cr, 1)
+                for row_y, pad in ((29.0, 6.0), (35.0, 9.0), (41.0, 7.0)):
+                    cairo.cairo_move_to(cr, x + pad, y + row_y)
+                    cairo.cairo_line_to(cr, x + 46.0 - pad, y + row_y)
+                    cairo.cairo_stroke(cr)
+            elif icon == 'drizzle':
+                _draw_cloud(x + 6.0, y + 4.0, 0.92, ICON_CLOUD_SHADE)
+                cairo.cairo_set_source_rgb(cr, ICON_RAIN[0], ICON_RAIN[1], ICON_RAIN[2])
+                for dx in (14.0, 23.0, 32.0):
+                    cairo.cairo_arc(cr, x + dx, y + 31.0, 2.1, 0.0, 2.0 * math.pi)
+                    cairo.cairo_fill(cr)
+                    cairo.cairo_arc(cr, x + dx - 2.0, y + 38.0, 2.0, 0.0, 2.0 * math.pi)
+                    cairo.cairo_fill(cr)
+            elif icon == 'rain':
+                _draw_cloud(x + 6.0, y + 4.0, 0.94, ICON_CLOUD_SHADE)
+                cairo.cairo_set_source_rgb(cr, ICON_RAIN[0], ICON_RAIN[1], ICON_RAIN[2])
+                cairo.cairo_set_line_width(cr, 2.6)
+                cairo.cairo_set_line_cap(cr, 1)
+                for dx in (14.0, 23.0, 32.0):
+                    cairo.cairo_move_to(cr, x + dx, y + 27.0)
+                    cairo.cairo_line_to(cr, x + dx - 4.0, y + 39.0)
+                    cairo.cairo_stroke(cr)
+            elif icon == 'snow':
+                _draw_cloud(x + 6.0, y + 4.0, 0.92, ICON_CLOUD_SHADE)
+                cairo.cairo_set_source_rgb(cr, ICON_SNOW[0], ICON_SNOW[1], ICON_SNOW[2])
+                for dx, dy in ((14.0, 31.0), (23.0, 36.0), (32.0, 31.0), (23.0, 29.0)):
+                    cairo.cairo_arc(cr, x + dx, y + dy, 2.4, 0.0, 2.0 * math.pi)
+                    cairo.cairo_fill(cr)
+            elif icon == 'storm':
+                _draw_cloud(x + 6.0, y + 3.0, 0.94, ICON_CLOUD_SHADE)
+                cairo.cairo_set_source_rgb(cr, ICON_BOLT[0], ICON_BOLT[1], ICON_BOLT[2])
+                cairo.cairo_move_to(cr, x + 24.0, y + 23.0)
+                cairo.cairo_line_to(cr, x + 17.0, y + 33.0)
+                cairo.cairo_line_to(cr, x + 22.5, y + 33.0)
+                cairo.cairo_line_to(cr, x + 18.0, y + 42.0)
+                cairo.cairo_line_to(cr, x + 29.0, y + 30.5)
+                cairo.cairo_line_to(cr, x + 23.5, y + 30.5)
+                cairo.cairo_close_path(cr)
+                cairo.cairo_fill(cr)
+            cairo.cairo_restore(cr)
+
         try:
-            draw_fn(fill_rect, draw_text)
+            if len(inspect.signature(draw_fn).parameters) >= 3:
+                draw_fn(fill_rect, draw_text, draw_icon)
+            else:
+                draw_fn(fill_rect, draw_text)
             cairo.cairo_surface_flush(surf)
             stride = cairo.cairo_image_surface_get_stride(surf)
             data_ptr = cairo.cairo_image_surface_get_data(surf)
@@ -368,7 +525,7 @@ class GuideRenderer:
         clock_label = data.get('clock') or '?'
         loc_text = f"{online.get('location') or '?'} / {online.get('zipCode') or 'ZIP ?'}"
 
-        def draw_header(fill_rect, draw_text):
+        def draw_header(fill_rect, draw_text, draw_icon=None):
             fill_rect(0, 0, WIDTH, 180, COLOR_HEADER_BG)
             draw_text(24, 10, 28, 'CHANNELBOX', COLOR_BRAND)
             draw_text(24, 49, 20, 'TV GUIDE / 042', COLOR_SUBTITLE)
@@ -379,11 +536,13 @@ class GuideRenderer:
                 day = weather[i] if i < len(weather) and isinstance(weather[i], dict) else {}
                 fill_rect(x, 10, 184, 118, COLOR_CARD_BG)
                 draw_text(x + 10, 18, 16, day.get('label') or defaults[i], COLOR_DAY_LABEL)
+                if draw_icon is not None:
+                    draw_icon(x + 128, 12, infer_weather_icon(day))
                 high = day.get('high')
                 low = day.get('low')
                 temp = f"H {'?' if high is None else high}  L {'?' if low is None else low} F"
-                draw_text(x + 10, 48, 22, temp, COLOR_WHITE)
-                draw_text(x + 10, 87, 17, day.get('condition') or '?', COLOR_WHITE)
+                draw_text(x + 10, 58, 21, temp, COLOR_WHITE)
+                draw_text(x + 10, 90, 16, day.get('condition') or '?', COLOR_WHITE, clip=(x + 6, 86, 172, 36))
             draw_text(693, 136, 16, loc_text, COLOR_LOCATION)
             fill_rect(0, 180, WIDTH, 42, COLOR_BAR_BG)
             draw_text(22, 188, 20, 'CH', COLOR_COLUMN_HDR)
@@ -555,6 +714,7 @@ class GuideStreamServer:
         self._secret = secrets.token_urlsafe(12)
         self._generation = 0
         self._guide_path = None
+        self._music_path = None
         self._active_stop = None
         self._server = None
         self._thread = None
@@ -573,16 +733,58 @@ class GuideStreamServer:
 
             def do_GET(self):
                 parsed = urllib.parse.urlsplit(self.path)
-                expected_path = f'/{parent._secret}/guide.raw'
-                if parsed.path != expected_path:
+                video_path = f'/{parent._secret}/guide.raw'
+                music_route = f'/{parent._secret}/guide.mp3'
+                if parsed.path not in (video_path, music_route):
                     self.send_response(404)
                     self.send_header('Content-Length', '0')
                     self.end_headers()
                     return
                 with parent._lock:
                     guide_path = parent._guide_path
+                    music_path = parent._music_path
                     gen = parent._generation
                     stop_evt = parent._active_stop
+                if parsed.path == music_route:
+                    if not music_path or stop_evt is None or stop_evt.is_set():
+                        self.send_response(503)
+                        self.send_header('Content-Length', '0')
+                        self.end_headers()
+                        return
+                    try:
+                        audio_data = extract_mp3_audio_frames(Path(music_path).read_bytes())
+                    except OSError:
+                        self.send_response(404)
+                        self.send_header('Content-Length', '0')
+                        self.end_headers()
+                        return
+                    if not audio_data:
+                        self.send_response(404)
+                        self.send_header('Content-Length', '0')
+                        self.end_headers()
+                        return
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'audio/mpeg')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('Connection', 'close')
+                    self.end_headers()
+                    try:
+                        chunk_size = 16384
+                        while not stop_evt.is_set():
+                            with parent._lock:
+                                if parent._generation != gen:
+                                    break
+                            for off in range(0, len(audio_data), chunk_size):
+                                if stop_evt.is_set():
+                                    break
+                                with parent._lock:
+                                    if parent._generation != gen:
+                                        break
+                                self.wfile.write(audio_data[off : off + chunk_size])
+                                self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError, OSError):
+                        pass
+                    return
                 if not guide_path or stop_evt is None or stop_evt.is_set():
                     self.send_response(503)
                     self.send_header('Content-Length', '0')
@@ -646,20 +848,28 @@ class GuideStreamServer:
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
 
-    def activate(self, guide_path):
+    def activate(self, guide_path, music_path=None):
         with self._lock:
             if self._active_stop is not None:
                 self._active_stop.set()
             self._ensure_server()
             self._generation += 1
             self._guide_path = str(guide_path)
+            self._music_path = str(music_path) if music_path else None
             self._active_stop = threading.Event()
             return f'http://127.0.0.1:{self.port}/{self._secret}/guide.raw?gen={self._generation}'
+
+    def music_url(self):
+        with self._lock:
+            if not self._music_path or self.port is None:
+                return None
+            return f'http://127.0.0.1:{self.port}/{self._secret}/guide.mp3?gen={self._generation}'
 
     def deactivate(self):
         with self._lock:
             self._generation += 1
             self._guide_path = None
+            self._music_path = None
             if self._active_stop is not None:
                 self._active_stop.set()
                 self._active_stop = None

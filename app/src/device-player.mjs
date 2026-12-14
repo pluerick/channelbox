@@ -15,7 +15,7 @@ export class DevicePlayer {
   beginTune(feedback){this.reset();this.pending=Boolean(feedback.power);this.error='';this.preview(feedback);}
   reset(){this.current=null;this.revision=randomUUID();this.sequence++;this.onChange?.();}
   async play(input,offset,livePosition){this.error='';this.pending=false;this.current={id:randomUUID(),input,offset,livePosition};this.revision=randomUUID();this.sequence++;this.onChange?.();}
-  async playGuide(){this.prepareGuide();await this.play({kind:'guide',snapshot:this.guidePath},0);}
+  async playGuide(){this.prepareGuide();await this.play({kind:'guide',snapshot:this.guidePath,music:this.guideMusicPath?.()||null},0);}
   async empty(){this.reset();this.pending=false;this.preview({...this.feedback,kind:'empty'});}
   async standby(){this.reset();this.pending=false;this.feedback={...this.feedback,power:false};this.onChange?.();}
   async overlay(){}
@@ -26,7 +26,7 @@ export class DevicePlayer {
       mode:this.current?(typeof this.current.input==='object'?'guide':'play'):this.pending?'loading':this.feedback.power?'empty':'standby',
       playId:this.current?.id||null,mediaPath:typeof this.current?.input==='string'?this.current.input:null,
       position:Number.isFinite(position)?position:this.current?.offset||0,
-      guidePath:this.current?.input?.snapshot||null,feedback:this.feedback};
+      guidePath:this.current?.input?.snapshot||null,guideMusicPath:typeof this.current?.input?.music==='string'?this.current.input.music:null,feedback:this.feedback};
   }
   report(data){
     this.lastSeen=Date.now();this.ready=data.connected===true;

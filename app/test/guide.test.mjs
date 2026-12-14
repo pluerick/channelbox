@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GuideData, forecastRows, rssHeadlines } from '../src/guide-data.mjs';
+import { GuideData, forecastRows, rssHeadlines, weatherIcon } from '../src/guide-data.mjs';
 import { metadataFromTags, mediaMetadata } from '../src/metadata.mjs';
 import { Controller } from '../src/controller.mjs';
 import { Scheduler } from '../src/scheduler.mjs';
@@ -51,7 +51,11 @@ test('TV and movie classification is separate from shared franchise grouping',()
 
 test('forecast always has three days and retains unknown fields as question-mark-ready nulls',()=>{
   assert.equal(forecastRows().length,3);assert.equal(forecastRows()[0].high,null);assert.equal(forecastRows()[1].condition,'?');
-  assert.deepEqual(forecastRows({time:['2026-12-10'],temperature_2m_max:[73.5],temperature_2m_min:[40],weather_code:[0]})[0],{label:'TODAY',date:'2026-12-10',high:74,low:40,condition:'Clear'});
+  assert.equal(forecastRows()[1].icon,'unknown');
+  assert.deepEqual(forecastRows({time:['2026-12-10'],temperature_2m_max:[73.5],temperature_2m_min:[40],weather_code:[0]})[0],{label:'TODAY',date:'2026-12-10',high:74,low:40,condition:'Clear',icon:'sun'});
+  assert.equal(weatherIcon(2),'partly-cloudy');assert.equal(weatherIcon(3),'cloudy');
+  assert.equal(weatherIcon(45),'fog');assert.equal(weatherIcon(53),'drizzle');
+  assert.equal(weatherIcon(61),'rain');assert.equal(weatherIcon(73),'snow');assert.equal(weatherIcon(95),'storm');
 });
 test('weather and RSS sources use fixed HTTPS endpoints, Fahrenheit, and a validated ZIP',async()=>{
   const urls=[];const guide=new GuideData({zipCode:'78641'},{fetcher:async url=>{urls.push(String(url));

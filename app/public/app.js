@@ -69,6 +69,9 @@ function render() {
   if ($('mobile-title')) $('mobile-title').textContent = on && current ? current.title : 'Standby';
   if ($('mobile-dot')) $('mobile-dot').classList.toggle('live', on);
   if(document.activeElement!==$('zip-code')) $('zip-code').value = state.settings?.zipCode || '';
+  const music = state.guideMusic || {};
+  if ($('guide-music-status')) $('guide-music-status').textContent = music.configured ? `Active track: ${music.filename || 'guide-music.mp3'}` : 'No background music uploaded.';
+  if ($('guide-music-remove')) $('guide-music-remove').hidden = !music.configured;
   $('fullscreen').hidden = state.player.backend === 'local-pi';
   $('on-air').textContent = on ? '● ON AIR' : 'STANDBY'; $('on-air').classList.toggle('live', on);
   $('screen').classList.toggle('standby', !on); $('channel-number').textContent = String(state.selected).padStart(3, '0');
@@ -174,6 +177,47 @@ document.querySelectorAll('[data-tab]').forEach(button => button.addEventListene
 document.querySelectorAll('[data-digit]').forEach(button=>button.addEventListener('click',()=>void action('digit-'+button.dataset.digit)));
 $('guide-channel').addEventListener('click',()=>void action('tune',42));
 $('weather-settings').addEventListener('submit',async event=>{event.preventDefault();try{await api('settings',{zipCode:$('zip-code').value});$('weather-result').textContent='ZIP code saved. Forecast is refreshing.';}catch(e){$('weather-result').textContent=e.message;}});
+$('guide-music-upload')?.addEventListener('click', () => { $('guide-music-file')?.click(); });
+$('guide-music-file')?.addEventListener('change', async event => {
+  const file = event.target?.files?.[0];
+  if (!file) return;
+  if (file.size > 20 * 1024 * 1024) {
+    if ($('guide-music-result')) $('guide-music-result').textContent = 'File exceeds the 20 MB limit.';
+    event.target.value = '';
+    return;
+  }
+  if ($('guide-music-upload')) $('guide-music-upload').disabled = true;
+  if ($('guide-music-result')) $('guide-music-result').textContent = `Uploading ${file.name}…`;
+  try {
+    const response = await fetch('/api/guide-music', {
+      method: 'POST',
+      headers: { 'Content-Type': 'audio/mpeg', 'X-ChannelBox-Filename': encodeURIComponent(file.name).replace(/%[0-9A-F]{2}/g, c => decodeURIComponent(c)).replace(/[^\x20-\x7e]/g, '_') },
+      body: file,
+    });
+    const result = await response.json();
+    if (response.status === 401) $('pairing').hidden = false;
+    if (!response.ok) throw Error(result.error || 'Upload failed.');
+    if (state) { state.guideMusic = result.guideMusic; render(); }
+    if ($('guide-music-result')) $('guide-music-result').textContent = 'TV Guide music saved.';
+  } catch (e) {
+    if ($('guide-music-result')) $('guide-music-result').textContent = e.message;
+  } finally {
+    if ($('guide-music-upload')) $('guide-music-upload').disabled = false;
+    event.target.value = '';
+  }
+});
+$('guide-music-remove')?.addEventListener('click', async () => {
+  if ($('guide-music-remove')) $('guide-music-remove').disabled = true;
+  try {
+    const result = await api('guide-music/remove', {});
+    if (state) { state.guideMusic = result.guideMusic; render(); }
+    if ($('guide-music-result')) $('guide-music-result').textContent = 'TV Guide music removed.';
+  } catch (e) {
+    if ($('guide-music-result')) $('guide-music-result').textContent = e.message;
+  } finally {
+    if ($('guide-music-remove')) $('guide-music-remove').disabled = false;
+  }
+});
 $('power').addEventListener('click', () => action('power'));
 $('up').addEventListener('click', () => action('up'));
 $('down').addEventListener('click', () => action('down'));
