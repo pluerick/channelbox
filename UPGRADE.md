@@ -1,4 +1,9 @@
-# Migrate to standalone ChannelBox 0.5.18
+# Migrate to standalone ChannelBox 0.5.19
+
+0.5.19 tracks TV Guide MP3 playback continuously on a live virtual clock, adds live current temperature to the forecast strip, and expands BBC World News into a full-size framed news panel:
+- Stores the uploaded MP3 duration & live-clock origin so returning to Channel `042` resumes cleanly at the current track offset (via frame-accurate MP3 byte seeking in `pi/guide_stream.py` and one-shot `livePosition` seek in Windows dev).
+- Fetches Open-Meteo `current` temperature & weather code and displays `NOW <temp>°F · <condition>` alongside city/ZIP in the weather strip.
+- Replaces the small top-row news strip with a full-size `415×160` framed **WORLD NEWS** panel featuring a 3-line rotating headline and a wider scrolling ticker bar below.
 
 0.5.18 adds looping TV Guide (`042`) background MP3 music upload and crisp vector weather icons across both Raspberry Pi and Windows dev:
 - Upload or remove an MP3 track from the **Device** tab (`POST /api/guide-music` / `POST /api/guide-music/remove`); it loops seamlessly whenever Channel `042` (TV Guide) is active.
@@ -102,7 +107,7 @@ bash ~/channelbox-standalone/pi/install-standalone.sh
 ```
 
 From Windows Command Prompt, run `ChannelBox.cmd` to start or refresh the PC preview. Confirm
-both app and display show 0.5.18. Native decode speed and SMB seek latency still
+both app and display show 0.5.19. Native decode speed and SMB seek latency still
 depend on the file, decoder and network; the patch does not transcode media.
 
 This release **requires a Pi update**. The old PC-server updater is replaced by
@@ -176,7 +181,7 @@ private. It checks the bundle and module imports before stopping services.
 
 ## Verify and retire Docker
 
-Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.18**. Check a
+Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.19**. Check a
 video, guide 042, channel surfing, power/buttons/IR, and USB or SD folders.
 USB/SD playback should work with the PC shut down. SMB playback still needs its
 file server. The first boot creates a fresh lineup using H.264 files.

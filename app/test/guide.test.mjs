@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GuideData, forecastRows, rssHeadlines, weatherIcon } from '../src/guide-data.mjs';
+import { GuideData, currentWeatherRow, forecastRows, rssHeadlines, weatherIcon } from '../src/guide-data.mjs';
 import { metadataFromTags, mediaMetadata } from '../src/metadata.mjs';
 import { Controller } from '../src/controller.mjs';
 import { Scheduler } from '../src/scheduler.mjs';
@@ -56,11 +56,13 @@ test('forecast always has three days and retains unknown fields as question-mark
   assert.equal(weatherIcon(2),'partly-cloudy');assert.equal(weatherIcon(3),'cloudy');
   assert.equal(weatherIcon(45),'fog');assert.equal(weatherIcon(53),'drizzle');
   assert.equal(weatherIcon(61),'rain');assert.equal(weatherIcon(73),'snow');assert.equal(weatherIcon(95),'storm');
+  assert.deepEqual(currentWeatherRow(),{temp:null,condition:'?',icon:'unknown'});
+  assert.deepEqual(currentWeatherRow({temperature_2m:68.6,weather_code:2}),{temp:69,condition:'Partly cloudy',icon:'partly-cloudy'});
 });
 test('weather and RSS sources use fixed HTTPS endpoints, Fahrenheit, and a validated ZIP',async()=>{
   const urls=[];const guide=new GuideData({zipCode:'78641'},{fetcher:async url=>{urls.push(String(url));
-    return new Response(String(url).includes('zippopotam')?JSON.stringify({places:[{latitude:'30.58',longitude:'-97.85','place name':'Leander'}]}):String(url).includes('open-meteo')?JSON.stringify({timezone:'America/Chicago',daily:{temperature_2m_max:[70,71,72],temperature_2m_min:[40,41,42],weather_code:[0,3,61]}}):'<rss><channel><title>Feed</title><item><title><![CDATA[One &amp; two]]></title></item></channel></rss>');
-  }});await guide.refresh(true);const state=guide.snapshot();assert.equal(state.location,'Leander');assert.equal(state.weather[2].condition,'Rain');assert.deepEqual(state.headlines,['One & two']);assert.ok(urls.some(url=>url.includes('temperature_unit=fahrenheit')));assert.throws(()=>guide.configure({zipCode:'../../secret'}));guide.close();
+    return new Response(String(url).includes('zippopotam')?JSON.stringify({places:[{latitude:'30.58',longitude:'-97.85','place name':'Leander'}]}):String(url).includes('open-meteo')?JSON.stringify({timezone:'America/Chicago',current:{temperature_2m:68.2,weather_code:1},daily:{temperature_2m_max:[70,71,72],temperature_2m_min:[40,41,42],weather_code:[0,3,61]}}):'<rss><channel><title>Feed</title><item><title><![CDATA[One &amp; two]]></title></item></channel></rss>');
+  }});await guide.refresh(true);const state=guide.snapshot();assert.equal(state.location,'Leander');assert.equal(state.currentWeather.temp,68);assert.equal(state.currentWeather.icon,'mostly-sunny');assert.equal(state.weather[2].condition,'Rain');assert.deepEqual(state.headlines,['One & two']);assert.ok(urls.some(url=>url.includes('temperature_unit=fahrenheit')&&url.includes('current=')));assert.throws(()=>guide.configure({zipCode:'../../secret'}));guide.close();
 });
 test('offline providers do not prevent drawing forecast/news placeholders',async()=>{
   const guide=new GuideData({zipCode:'78641'},{fetcher:async()=>{throw Error('Offline');}});await guide.refresh(true);const state=guide.snapshot();assert.equal(state.weather.length,3);assert.ok(state.weather.every(day=>day.high===null&&day.condition==='?'));assert.deepEqual(state.headlines,[]);guide.close();

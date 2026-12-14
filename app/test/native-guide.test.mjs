@@ -17,7 +17,7 @@ test('the native Lua guide renders half-hours, weather and persistent random scr
     t.after(async()=>{assert.ok(path.resolve(dir).startsWith(path.resolve(os.tmpdir())+path.sep));await fs.rm(dir,{recursive:true,force:true});});
     const now=1800000000000;
     const snapshot={now,clock:'3:12 PM',headers:['3:00 PM','3:30 PM','4:00 PM'],
-      scroll:{startedAt:now,offsetRows:28,pixelsPerSecond:22},online:{weather:[{label:'TODAY',high:72,low:50,condition:'Clear'}]},
+      scroll:{startedAt:now,offsetRows:28,pixelsPerSecond:22},online:{currentWeather:{temp:68,condition:'Clear',icon:'sun'},weather:[{label:'TODAY',high:72,low:50,condition:'Clear'}]},
       channels:Array.from({length:200},(_,i)=>({channel:i+1,title:'Program '+i,programs:[{title:'A show '+i,startsAt:now-3600000,endsAt:now+3600000}]}))};
     const file=path.join(dir,'guide.json');await fs.writeFile(file,JSON.stringify(snapshot));
     const {stdout,stderr}=await promisify(execFile)(mpv,['--no-config','--idle=yes','--vo=null','--ao=null',

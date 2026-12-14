@@ -195,9 +195,10 @@ export class Player {
     const requested=++this.generation;this.livePosition=null;
     this.prepareGuide();await this.connect();if(requested!==this.generation)return;
     this.nativeGuide=true;this.loading=false;
-    const music=this.guideMusicPath?.();
-    if(music){
-      await this.command(this.modern ? ['loadfile',music,'replace',-1,'loop-file=inf,vid=no'] : ['loadfile',music,'replace','loop-file=inf,vid=no']);
+    const info=this.guideMusicInfo?.()||(this.guideMusicPath?.()?{path:this.guideMusicPath(),offset:0}:null);
+    if(info?.path){
+      this.livePosition=()=>{const pos=this.guideMusicInfo?this.guideMusicInfo()?.offset:info.offset;this.livePosition=null;return Number.isFinite(pos)&&pos>0.25?pos:null;};
+      await this.command(this.modern ? ['loadfile',info.path,'replace',-1,'loop-file=inf,vid=no'] : ['loadfile',info.path,'replace','loop-file=inf,vid=no']);
       await this.command(['set_property','pause',false]);
     }else{
       await this.command(['stop']);

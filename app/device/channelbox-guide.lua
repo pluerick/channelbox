@@ -112,6 +112,16 @@ local function program_cells(row,start)
   end
   return cells
 end
+local function wrap_lines(value,limit,max_lines)
+  local lines={};local line=''
+  for word in safe(value):gmatch('%S+') do
+    if #line==0 then line=word
+    elseif #line+1+#word<=limit then line=line..' '..word
+    else lines[#lines+1]=line;if #lines>=max_lines then return lines end;line=word end
+  end
+  if #line>0 and #lines<max_lines then lines[#lines+1]=line end
+  return lines
+end
 local function draw()
   if not source then return end
   local tick=mp.get_time()
@@ -128,10 +138,16 @@ local function draw()
   local online=data.online or {}
   if data~=cached_data then
     local header={rect(0,0,1280,180,'572513')}
-    header[#header+1]=text(24,10,28,'CHANNELBOX','FFEFE9')
-    header[#header+1]=text(24,49,20,'TV GUIDE / 042','81EBFF')
-    header[#header+1]=text(24,81,20,data.clock or '?')
-    local weather=online.weather or {}
+    header[#header+1]=text(24,14,28,'CHANNELBOX','FFEFE9')
+    header[#header+1]=text(24,54,20,'TV GUIDE / 042','81EBFF')
+    header[#header+1]=text(24,88,22,data.clock or '?')
+    header[#header+1]=rect(256,10,415,160,'6A3920')
+    header[#header+1]=rect(256,10,415,30,'32297A')
+    header[#header+1]=text(266,16,15,'WORLD NEWS','81EBFF')
+    header[#header+1]=text(534,17,13,'BBC HEADLINES','F4D9C8')
+    header[#header+1]=rect(256,132,415,38,'562A16')
+    header[#header+1]=rect(256,132,415,1,'F6E1DB')
+    local weather=online.weather or {};local curr=online.currentWeather or {}
     for i=1,3 do
       local x=687+(i-1)*194;local day=weather[i] or {}
       header[#header+1]=rect(x,10,184,118,'6A3920')
@@ -140,7 +156,12 @@ local function draw()
       header[#header+1]=text(x+10,58,21,'H '..tostring(day.high or '?')..'  L '..tostring(day.low or '?')..' F')
       header[#header+1]=text(x+10,90,16,day.condition or '?','FFFFFF',string.format('\\clip(%d,86,%d,122)',x+6,x+178))
     end
-    header[#header+1]=text(693,136,16,(online.location or '?')..' / '..(online.zipCode or 'ZIP ?'),'F4D9C8')
+    header[#header+1]=rect(687,134,572,36,'62331C')
+    header[#header+1]=rect(687,134,4,36,'81EBFF')
+    header[#header+1]=text(700,143,15,'NOW','99ECFF')
+    local ctemp=curr.temp~=nil and tostring(curr.temp) or '?'
+    header[#header+1]=text(750,140,20,ctemp..'°F · '..tostring(curr.condition or '?'),'FFFFFF','\\clip(746,136,1032,168)')
+    header[#header+1]=text(1038,143,15,(online.location or '?')..' · '..(online.zipCode or 'ZIP ?'),'F4D9C8','\\clip(1034,136,1252,168)')
     header[#header+1]=rect(0,180,1280,42,'944C3E')
     header[#header+1]=text(22,188,20,'CH','AAFFFF')
     for i=1,3 do header[#header+1]=text(128+(i-1)*384+14,188,20,(data.headers or {})[i] or '?','AAFFFF') end
@@ -149,9 +170,15 @@ local function draw()
   end
   local out={static_ass}
   local news=online.headlines or {};if #news==0 then news={'? HEADLINES UNAVAILABLE ?'} end
-  local headline=news[(math.floor(now/90000)*2654435761)%#news+1]
-  local offset=((now%90000)/1000*45)%(#headline*12+500)
-  out[#out+1]=text(665-offset,40,20,headline,'9CEDFF','\\clip(324,20,668,115)')
+  local fidx=math.floor(now/12000)%#news+1
+  local flines=wrap_lines(news[fidx],33,3)
+  for li,line in ipairs(flines) do
+    out[#out+1]=text(266,48+(li-1)*25,19,line,'F2FDFF','\\clip(262,42,666,128)')
+  end
+  local items={};for k=1,math.min(6,#news) do items[k]=safe(news[k]) end
+  local ticker=table.concat(items,'   •   ')
+  local offset=((now/1000)*52)%(#ticker*10+440)
+  out[#out+1]=text(664-offset,141,17,ticker,'9CEDFF','\\clip(264,134,664,170)')
   local rows=data.channels or {};if #rows==0 then rows={{channel=42,title='TV GUIDE'}} end
   local clock=data.scroll or {};local rowh=67
   local scroll=((clock.offsetRows or 0)*rowh+math.max(0,now-(clock.startedAt or now))/1000*(clock.pixelsPerSecond or 22))%(#rows*rowh)

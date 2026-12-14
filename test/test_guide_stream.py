@@ -103,6 +103,7 @@ class GuideStreamTests(unittest.TestCase):
                 'headers': ['3:00 PM', '3:30 PM', '4:00 PM'],
                 'scroll': {'startedAt': now, 'offsetRows': 0, 'pixelsPerSecond': 22},
                 'online': {
+                    'currentWeather': {'temp': 68, 'condition': 'Clear', 'icon': 'sun'},
                     'weather': [{'label': 'TODAY', 'high': 72, 'low': 50, 'condition': 'Clear', 'icon': 'sun'}],
                     'location': 'Austin',
                     'zipCode': '78701',
@@ -133,6 +134,8 @@ class GuideStreamTests(unittest.TestCase):
             renderer.render_frame(now + 60, tick=0.06)
             self.assertEqual(len(canvas.renders), render_count_before)
             self.assertEqual(canvas.icons[0][2], 'sun')
+            hdr_tag_texts = canvas.renders[0][2]
+            self.assertIn('CHANNELBOX', hdr_tag_texts)
 
             # Scroll through >20 rows and ensure LRU cache never exceeds ROW_CACHE_LIMIT (16).
             for sec in range(4, 90, 3):
@@ -185,12 +188,23 @@ class GuideStreamTests(unittest.TestCase):
                 srv.close()
 
     def test_extract_mp3_audio_frames_and_music_stream_looping(self):
-        # Build synthetic ID3v2 header (10 + 5 bytes) + MPEG frames + ID3v1 tail
+        # Build synthetic ID3v2 header (10 + 5 bytes) + valid 417-byte MPEG-1 Layer III 128kbps 44.1kHz frames + ID3v1 tail.
+        # Header: 0xFF 0xFB (MPEG1 Layer3), 0x90 (128kbps idx=9, 44100Hz idx=0, pad=0) -> 417 bytes/frame, ~0.026122s/frame
         id3v2 = b'ID3\x03\x00\x00\x00\x00\x00\x05hello'
-        frames = b'\xff\xfb\x90\x64' + b'\xaa\xbb' * 20
+        frame_hdr = b'\xff\xfb\x90\x64'
+        frame0 = frame_hdr + b'\xaa' * (417 - 4)
+        frame1 = frame_hdr + b'\xbb' * (417 - 4)
+        frame2 = frame_hdr + b'\xcc' * (417 - 4)
+        frame3 = frame_hdr + b'\xdd' * (417 - 4)
+        frames = frame0 + frame1 + frame2 + frame3
         id3v1 = b'TAG' + b'\x00' * 125
         stripped = guide_stream.extract_mp3_audio_frames(id3v2 + frames + id3v1)
         self.assertEqual(stripped, frames)
+
+        # Offset 0.06s -> past frames 0+1 (0.05224s) into frame2 (byte offset 834)
+        self.assertEqual(guide_stream.mp3_start_byte_for_offset(stripped, 0.06), 834)
+        # Wraparound past total duration (~0.1045s): 0.1645s -> same ~0.06s -> frame2 (834)
+        self.assertEqual(guide_stream.mp3_start_byte_for_offset(stripped, 0.1044898 + 0.06), 834)
 
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
@@ -202,13 +216,16 @@ class GuideStreamTests(unittest.TestCase):
 
             srv = guide_stream.GuideStreamServer(canvas_factory=FakeCanvas, max_frames=1)
             try:
-                srv.activate(guide_file, music_path=mp3_file)
+                started_ms = (guide_stream.time.time() - 0.06) * 1000.0
+                srv.activate(guide_file, music_path=mp3_file, music_started_at=started_ms, music_duration=0.10449)
                 music_url = srv.music_url()
                 self.assertIsNotNone(music_url)
                 with urllib.request.urlopen(music_url, timeout=5) as resp:
                     self.assertEqual(resp.status, 200)
-                    chunk = resp.read(len(frames) * 3)
-                self.assertEqual(chunk, frames * 3)
+                    # Starts at frame2 (or frame3 depending on 1-2ms jitter), then wraps cleanly back to frame0
+                    chunk = resp.read(len(frame2) + len(frame3) + len(frames))
+                self.assertIn(frame0 + frame1, chunk)
+                self.assertTrue(chunk.startswith(frame2) or chunk.startswith(frame3))
                 srv.deactivate()
                 self.assertIsNone(srv.music_url())
             finally:

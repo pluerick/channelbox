@@ -46,11 +46,15 @@ test('native TV Guide draws locally without a video stream or encoder',async()=>
   assert.equal(prepared,1);assert.deepEqual(commands,[['stop'],['script-message','channelbox-guide',player.guidePath]]);
   assert.ok(!commands.some(c=>c[0]==='loadfile'||c[0]==='seek'));
 
-  commands.length=0;player.guideMusicPath=()=>'/var/lib/channelbox/guide-music.mp3';
+  commands.length=0;let guideOffset=42.5;
+  player.guideMusicInfo=()=>({path:'/var/lib/channelbox/guide-music.mp3',startedAt:1000,duration:120,offset:guideOffset});
   await player.playGuide();
   assert.deepEqual(commands[0],['loadfile','/var/lib/channelbox/guide-music.mp3','replace',-1,'loop-file=inf,vid=no']);
   assert.deepEqual(commands[1],['set_property','pause',false]);
   assert.deepEqual(commands[2],['script-message','channelbox-guide',player.guidePath]);
+  player.message({event:'file-loaded'});
+  assert.deepEqual(commands.at(-1),['seek',42.5,'absolute+exact']);
+  assert.equal(player.livePosition,null,'only the initial load seeks to virtual clock so loop-file wraps cleanly to zero');
   player.close();
 });
 

@@ -11,6 +11,11 @@ export function weatherIcon(code) {
   if ([95, 96, 99].includes(code)) return 'storm';
   return 'unknown';
 }
+export function currentWeatherRow(current={}) {
+  const code=current?.weather_code;
+  return {temp:Number.isFinite(current?.temperature_2m)?Math.round(current.temperature_2m):null,
+    condition:names.get(code)||'?',icon:weatherIcon(code)};
+}
 export function forecastRows(daily={}) {
   return ['TODAY','TOMORROW','NEXT DAY'].map((label,i)=>({label,date:daily.time?.[i]||null,
     high:Number.isFinite(daily.temperature_2m_max?.[i])?Math.round(daily.temperature_2m_max[i]):null,
@@ -22,11 +27,11 @@ const decode=s=>s.replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/,'$1').replace(/<[^>]*>/g
 export function rssHeadlines(xml) { return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(m=>decode(m[1].match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]||'')).filter(Boolean).slice(0,40); }
 export class GuideData {
   constructor(settings={}, {fetcher=globalThis.fetch,now=Date.now}={}) {
-    this.fetcher=fetcher;this.now=now;this.zipCode=settings.zipCode||'';this.weather=forecastRows();this.headlines=[];this.weatherAt=0;this.newsAt=0;this.attempt=0;this.busy=null;this.location='?';this.timezone='America/Chicago';this.controllers=new Set();
+    this.fetcher=fetcher;this.now=now;this.zipCode=settings.zipCode||'';this.weather=forecastRows();this.currentWeather=currentWeatherRow();this.headlines=[];this.weatherAt=0;this.newsAt=0;this.attempt=0;this.busy=null;this.location='?';this.timezone='America/Chicago';this.controllers=new Set();
   }
   configure(data) {
     const zip=String(data.zipCode??'').trim();if(zip&&!/^\d{5}$/.test(zip))throw new Error('Enter a five-digit US ZIP code.');
-    if(zip!==this.zipCode){this.zipCode=zip;this.weather=forecastRows();this.weatherAt=0;this.location='?';this.attempt=0;}
+    if(zip!==this.zipCode){this.zipCode=zip;this.weather=forecastRows();this.currentWeather=currentWeatherRow();this.weatherAt=0;this.location='?';this.attempt=0;}
     return this.settings();
   }
   settings(){return {zipCode:this.zipCode};}
@@ -43,20 +48,20 @@ export class GuideData {
     const zip=this.zipCode;
     this.busy=Promise.allSettled([
       (async()=>{
-        if(!zip){this.weather=forecastRows();return;}
+        if(!zip){this.weather=forecastRows();this.currentWeather=currentWeatherRow();return;}
         try {
           const place=JSON.parse(await this.text(`https://api.zippopotam.us/us/${zip}`)).places?.[0];
           const lat=Number(place?.latitude),lon=Number(place?.longitude);if(!Number.isFinite(lat)||!Number.isFinite(lon))throw Error('ZIP unavailable');
-          const query=new URLSearchParams({latitude:String(lat),longitude:String(lon),daily:'temperature_2m_max,temperature_2m_min,weather_code',temperature_unit:'fahrenheit',timezone:'auto',forecast_days:'3'});
+          const query=new URLSearchParams({latitude:String(lat),longitude:String(lon),current:'temperature_2m,weather_code',daily:'temperature_2m_max,temperature_2m_min,weather_code',temperature_unit:'fahrenheit',timezone:'auto',forecast_days:'3'});
           const result=JSON.parse(await this.text('https://api.open-meteo.com/v1/forecast?'+query));
           if(zip!==this.zipCode)return;
-          this.weather=forecastRows(result.daily);this.weatherAt=this.now();this.location=String(place['place name']||zip).slice(0,80);
+          this.weather=forecastRows(result.daily);this.currentWeather=currentWeatherRow(result.current);this.weatherAt=this.now();this.location=String(place['place name']||zip).slice(0,80);
           try {new Intl.DateTimeFormat('en-US',{timeZone:result.timezone}).format();this.timezone=result.timezone;}catch{}
-        }catch{if(zip===this.zipCode){this.weather=forecastRows();this.weatherAt=0;}}
+        }catch{if(zip===this.zipCode){this.weather=forecastRows();this.currentWeather=currentWeatherRow();this.weatherAt=0;}}
       })(),
       (async()=>{try{this.headlines=rssHeadlines(await this.text('https://feeds.bbci.co.uk/news/world/rss.xml'));this.newsAt=this.now();}catch{this.headlines=[];this.newsAt=0;}})()
     ]).finally(()=>{this.busy=null;if(zip!==this.zipCode&&!this.closed)void this.refresh(true);});return this.busy;
   }
-  snapshot(){return {...this.settings(),weather:this.weather,weatherAt:this.weatherAt,location:this.location,timezone:this.timezone,headlines:this.headlines,newsAt:this.newsAt,weatherSource:'Open-Meteo / GeoNames via Zippopotam.us',newsSource:'BBC News'};}
+  snapshot(){return {...this.settings(),currentWeather:this.currentWeather,weather:this.weather,weatherAt:this.weatherAt,location:this.location,timezone:this.timezone,headlines:this.headlines,newsAt:this.newsAt,weatherSource:'Open-Meteo / GeoNames via Zippopotam.us',newsSource:'BBC News'};}
   close(){this.closed=true;for(const abort of this.controllers)abort.abort();}
 }

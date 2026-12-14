@@ -30,7 +30,7 @@ try:
 except ImportError:
     GuideStreamServer = None
 
-CLIENT_VERSION = '0.5.18'
+CLIENT_VERSION = '0.5.19'
 WIFI_STATUS_PATH = Path('/run/channelbox-wifi/status.json')
 
 def log(message):
@@ -577,6 +577,8 @@ class Agent:
                 guide = desired.get('guidePath','')
                 if not guide.startswith('/') or '\0' in guide: raise ValueError('Invalid local guide file')
                 music_path = desired.get('guideMusicPath')
+                music_started_at = float(desired.get('guideMusicStartedAt') or 0)
+                music_duration = float(desired.get('guideMusicDuration') or 0)
                 if music_path:
                     if not isinstance(music_path, str) or '\0' in music_path or (os.name != 'nt' and not music_path.startswith('/')) or not Path(music_path).is_file():
                         music_path = None
@@ -584,9 +586,12 @@ class Agent:
                     self._loading_active = False
                     self.playing_revision = None
                     try:
-                        url = self.guide_stream.activate(guide, music_path=music_path)
+                        url = self.guide_stream.activate(guide, music_path=music_path, music_started_at=music_started_at, music_duration=music_duration)
                     except TypeError:
-                        url = self.guide_stream.activate(guide)
+                        try:
+                            url = self.guide_stream.activate(guide, music_path=music_path)
+                        except TypeError:
+                            url = self.guide_stream.activate(guide)
                     audio_url = self.guide_stream.music_url() if music_path and hasattr(self.guide_stream, 'music_url') else None
                     audio_opt = f'audio-file={audio_url},aid=auto' if audio_url else 'aid=no'
                     opts = ('demuxer=rawvideo,demuxer-rawvideo-w=1280,demuxer-rawvideo-h=720,'
@@ -601,9 +606,11 @@ class Agent:
                 else:
                     self._loading_active = False
                     if music_path:
+                        offset = max(0.0, time.time() - music_started_at / 1000.0) % music_duration if (music_started_at > 0 and music_duration > 0.5) else 0.0
+                        opt = f'loop-file=inf,vid=no,start={offset:.3f}' if offset > 0.5 else 'loop-file=inf,vid=no'
                         cmd = ['loadfile', music_path, 'replace']
                         if getattr(self.player, 'modern', False): cmd.append(-1)
-                        self.player.command(cmd + ['loop-file=inf,vid=no'])
+                        self.player.command(cmd + [opt])
                     else:
                         self.player.command(['stop'])
                     self.player.command(['set_property', 'pause', False])

@@ -10,7 +10,7 @@ import { Scheduler } from './scheduler.mjs';
 import { Library } from './library.mjs';
 import { Player } from './player.mjs';
 import { Controller } from './controller.mjs';
-import { findTool } from './tools.mjs';
+import { exec, findTool } from './tools.mjs';
 import { makeDemo } from '../scripts/make-demo.mjs';
 import { CredentialVault } from './secrets.mjs';
 import { NetworkShares } from './network.mjs';
@@ -59,7 +59,24 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   const deviceToken = saved.deviceToken || randomBytes(32).toString('hex');
   const settings = { fullscreen: false, ...(saved.settings || {}), simulate };
   const activeGuideMusicPath = () => fsSync.existsSync(guideMusicFile) ? guideMusicFile : null;
+  const guideMusicOffset = (nowMs = Date.now()) => {
+    const dur = settings.guideMusicDuration;
+    if (!Number.isFinite(dur) || dur <= 0.5) return 0;
+    const elapsed = Math.max(0, (nowMs - (settings.guideMusicStartedAt || 0)) / 1000);
+    return elapsed % dur;
+  };
+  const guideMusicInfo = () => activeGuideMusicPath()
+    ? { path: guideMusicFile, startedAt: settings.guideMusicStartedAt || 0, duration: settings.guideMusicDuration || 0, offset: guideMusicOffset() }
+    : null;
   const guideMusicState = () => ({ configured: Boolean(activeGuideMusicPath()), filename: activeGuideMusicPath() ? (settings.guideMusicName || 'guide-music.mp3') : '' });
+  async function probeAudioDuration(filePath) {
+    if (!ffprobe) return null;
+    try {
+      const { stdout } = await exec(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', filePath], { timeout: 5000, windowsHide: true });
+      const val = Number.parseFloat(String(stdout || '').trim());
+      return Number.isFinite(val) && val > 0.5 ? val : null;
+    } catch { return null; }
+  }
   const development=!remote&&process.env.CHANNELBOX_DEV==='1';
   if(development){settings.fullscreen=false;settings.windowTitle='ChannelBox Dev';}
   let controller, demoRunning = false, demoError = '', closing = false, configuring = false, persistenceReady = !deferInitialSave;
@@ -87,7 +104,12 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   function save({ catalog = false } = {}) {
     if (!persistenceReady) return;
     const { items: _items, rejected: _rejected, ...libraryState } = library.data();
-    const stateValue={ version: 1, secret, pairingCode, lastBootId, ...(remote ? { deviceToken } : {}), settings: { fullscreen: settings.fullscreen, ...(settings.guideMusicName ? { guideMusicName: settings.guideMusicName } : {}), ...guideData.settings() },
+    const guideMusicSettings = {
+      ...(settings.guideMusicName ? { guideMusicName: settings.guideMusicName } : {}),
+      ...(Number.isFinite(settings.guideMusicStartedAt) ? { guideMusicStartedAt: settings.guideMusicStartedAt } : {}),
+      ...(Number.isFinite(settings.guideMusicDuration) ? { guideMusicDuration: settings.guideMusicDuration } : {}),
+    };
+    const stateValue={ version: 1, secret, pairingCode, lastBootId, ...(remote ? { deviceToken } : {}), settings: { fullscreen: settings.fullscreen, ...guideMusicSettings, ...guideData.settings() },
       power: controller?.power || false, schedule: { ...scheduler.data, pool: [] }, library: libraryState, ir: infrared.data() };
     const shouldWriteCatalog = catalog || !catalogPersisted;
     const catalogValue = shouldWriteCatalog ? { version: 1, items: library.items, rejected: library.rejected } : null;
@@ -221,6 +243,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   const runtime=process.env.CHANNELBOX_RUNTIME||path.join(dataDir,'runtime');
   player.guidePath=path.join(runtime,'guide.json');
   player.guideMusicPath=activeGuideMusicPath;
+  player.guideMusicInfo=guideMusicInfo;
   let guideSignature='';
   player.prepareGuide=()=>{const value=guideSnapshot(),signature=JSON.stringify([value.channels,value.online,value.scroll,Math.floor(value.now/60000)]);if(signature!==guideSignature){writeJSON(player.guidePath,value,{backup:false,sync:false});guideSignature=signature;}};
   const server = http.createServer(async (req, res) => {
@@ -316,6 +339,8 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
           await fs.writeFile(tmp, buf, { mode: 0o644 });
           await fs.rename(tmp, guideMusicFile);
           settings.guideMusicName = sanitizeMp3Name(req.headers['x-channelbox-filename']);
+          settings.guideMusicStartedAt = Date.now();
+          settings.guideMusicDuration = (await probeAudioDuration(guideMusicFile)) || Math.max(1, buf.length / 16000);
           save();
           if (controller.power && scheduler.data.selected === 42) {
             controller.revision++; controller.lastKey = null; void controller.tick(); notifyDevice();
@@ -326,6 +351,8 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
         if (endpoint === '/api/guide-music/remove') {
           await fs.rm(guideMusicFile, { force: true });
           delete settings.guideMusicName;
+          delete settings.guideMusicStartedAt;
+          delete settings.guideMusicDuration;
           save();
           if (controller.power && scheduler.data.selected === 42) {
             controller.revision++; controller.lastKey = null; void controller.tick(); notifyDevice();
@@ -440,6 +467,15 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
     intervals.push(setInterval(()=>{if(!closing&&scheduler.data.selected===42&&controller.power)player.prepareGuide();},2000));
     intervals.push(setInterval(()=>{if(!closing)void guideData.refresh();},60000));
     void guideData.refresh(true);
+    if (activeGuideMusicPath() && (!Number.isFinite(settings.guideMusicDuration) || !Number.isFinite(settings.guideMusicStartedAt))) {
+      void probeAudioDuration(guideMusicFile).then(dur => {
+        if (dur && !closing && activeGuideMusicPath()) {
+          settings.guideMusicDuration = dur;
+          settings.guideMusicStartedAt ||= Date.now();
+          save();
+        }
+      });
+    }
     const maybeAutoScan = () => {
       if (closing || !library.sources.length) return;
       if (remote && controller.power && library.pool().length > 0) { deferredScan = true; return; }

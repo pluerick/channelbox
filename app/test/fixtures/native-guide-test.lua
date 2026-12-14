@@ -21,6 +21,8 @@ local function verify()
   assert(overlay.data:find('TV GUIDE / 042',1,true),'guide header missing')
   assert(overlay.data:find('TODAY',1,true),'weather missing')
   assert(overlay.data:find('40D6FF',1,true),'weather vector icon missing')
+  assert(overlay.data:find('NOW',1,true) and overlay.data:find('68°F',1,true),'current temperature missing')
+  assert(overlay.data:find('WORLD NEWS',1,true),'expanded news panel missing')
   assert(overlay.data:find('029',1,true),'random starting row missing')
   assert(overlay.data:find('3:00 PM',1,true),'half-hour header missing')
   local first=overlay.data

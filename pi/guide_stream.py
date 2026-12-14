@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import secrets
 import socket
+import textwrap
 import threading
 import time
 import urllib.parse
@@ -27,14 +28,15 @@ ROW_CH = ROW_H // 2
 HALF_HOUR_MS = 1800000
 WINDOW_MS = 5400000
 NEWS_ROTATE_MS = 90000
+FEATURED_NEWS_MS = 12000
 ROW_CACHE_LIMIT = 16
 FPS = 20
 FRAME_INTERVAL = 1.0 / FPS
 
-CLIP_X = 324
-CLIP_W = 344
-TICKER_Y = 34
-TICKER_H = 44
+CLIP_X = 264
+CLIP_W = 400
+TICKER_Y = 136
+TICKER_H = 32
 
 Y_PLANE_SIZE = WIDTH * HEIGHT
 U_PLANE_SIZE = CHROMA_W * CHROMA_H
@@ -43,6 +45,11 @@ FRAME_SIZE = Y_PLANE_SIZE + 2 * U_PLANE_SIZE
 # RGB tuples matching app/device/channelbox-guide.lua's ASS BBGGRR palette.
 COLOR_HEADER_BG = (0x13 / 255.0, 0x25 / 255.0, 0x57 / 255.0)
 COLOR_CARD_BG = (0x20 / 255.0, 0x39 / 255.0, 0x6A / 255.0)
+COLOR_NEWS_HDR = (0x7A / 255.0, 0x29 / 255.0, 0x32 / 255.0)
+COLOR_TICKER_BG = (0x16 / 255.0, 0x2A / 255.0, 0x56 / 255.0)
+COLOR_NOW_BAR = (0x1C / 255.0, 0x33 / 255.0, 0x62 / 255.0)
+COLOR_NOW_MINT = (0xCF / 255.0, 0xE4 / 255.0, 0xFF / 255.0)
+COLOR_FEATURED = (1.0, 0.992, 0.95)
 COLOR_BAR_BG = (0x3E / 255.0, 0x4C / 255.0, 0x94 / 255.0)
 COLOR_ROW_EVEN = (0x19 / 255.0, 0x2B / 255.0, 0x78 / 255.0)
 COLOR_ROW_ODD = (0x14 / 255.0, 0x22 / 255.0, 0x6A / 255.0)
@@ -92,6 +99,64 @@ def extract_mp3_audio_frames(raw):
         pos += 1
     trimmed = raw[start:end]
     return trimmed if trimmed else raw
+
+
+_BITRATES_V1 = (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0)
+_BITRATES_V2 = (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0)
+_SAMPLERATES = {
+    3: (44100, 48000, 32000),
+    2: (22050, 24000, 16000),
+    0: (11025, 12000, 8000),
+}
+
+
+def mp3_start_byte_for_offset(audio_data, offset_sec, duration_sec=0.0):
+    """Find the exact MPEG frame byte offset matching a virtual live-clock elapsed time."""
+    if not audio_data or offset_sec <= 0.0:
+        return 0
+    frames = []
+    pos = 0
+    total_dur = 0.0
+    n = len(audio_data)
+    while pos + 4 <= n:
+        if audio_data[pos] == 0xFF and (audio_data[pos + 1] & 0xE0) == 0xE0:
+            b1 = audio_data[pos + 1]
+            b2 = audio_data[pos + 2]
+            ver = (b1 >> 3) & 0x03
+            layer = (b1 >> 1) & 0x03
+            br_idx = (b2 >> 4) & 0x0F
+            sr_idx = (b2 >> 2) & 0x03
+            pad = (b2 >> 1) & 0x01
+            if ver in _SAMPLERATES and layer == 1 and 1 <= br_idx <= 14 and sr_idx < 3:
+                sr = _SAMPLERATES[ver][sr_idx]
+                br = (_BITRATES_V1 if ver == 3 else _BITRATES_V2)[br_idx] * 1000
+                samples = 1152 if ver == 3 else 576
+                flen = (samples // 8) * br // sr + pad
+                if flen >= 24:
+                    frames.append((pos, total_dur))
+                    total_dur += samples / float(sr)
+                    pos += flen
+                    continue
+        pos += 1
+
+    if len(frames) >= 2 and total_dur > 0.0:
+        target = offset_sec % total_dur
+        lo, hi = 0, len(frames) - 1
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if frames[mid][1] <= target:
+                lo = mid
+            else:
+                hi = mid - 1
+        return frames[lo][0]
+
+    if duration_sec and duration_sec > 0.5:
+        target = offset_sec % duration_sec
+        approx = int((target / duration_sec) * n)
+        for scan in range(approx, min(n - 1, approx + 4096)):
+            if audio_data[scan] == 0xFF and (audio_data[scan + 1] & 0xE0) == 0xE0:
+                return scan
+    return 0
 
 
 def infer_weather_icon(day):
@@ -496,6 +561,7 @@ class GuideRenderer:
         self.cached_now_key = None
         self.cached_start = None
         self.header_planes = None
+        self.cached_featured_idx = None
         self.ticker_key = None
         self.ticker_strip = None  # (y_bytes, u_bytes, v_bytes, strip_w, text_w)
         self.row_cache = OrderedDict()  # (idx, start) -> (y_bytes, u_bytes, v_bytes)
@@ -515,21 +581,37 @@ class GuideRenderer:
         if isinstance(value, dict) and (self.data is None or value.get('now') != self.data.get('now')):
             self.data = value
 
-    def _ensure_header(self, data):
+    def _ensure_header(self, data, featured_idx=0):
         now_key = data.get('now')
-        if self.header_planes is not None and now_key == self.cached_now_key:
+        if self.header_planes is not None and now_key == self.cached_now_key and featured_idx == self.cached_featured_idx:
             return
         online = data.get('online') or {}
         weather = online.get('weather') or []
+        curr = online.get('currentWeather') or {}
         headers = data.get('headers') or []
         clock_label = data.get('clock') or '?'
-        loc_text = f"{online.get('location') or '?'} / {online.get('zipCode') or 'ZIP ?'}"
+        loc_text = f"{online.get('location') or '?'} · {online.get('zipCode') or 'ZIP ?'}"
+        news = online.get('headlines') or ['? HEADLINES UNAVAILABLE ?']
+        featured = _safe_text(news[featured_idx % len(news)])
+        featured_lines = textwrap.wrap(featured, 33)[:3]
 
         def draw_header(fill_rect, draw_text, draw_icon=None):
             fill_rect(0, 0, WIDTH, 180, COLOR_HEADER_BG)
-            draw_text(24, 10, 28, 'CHANNELBOX', COLOR_BRAND)
-            draw_text(24, 49, 20, 'TV GUIDE / 042', COLOR_SUBTITLE)
-            draw_text(24, 81, 20, clock_label, COLOR_WHITE)
+            draw_text(24, 14, 28, 'CHANNELBOX', COLOR_BRAND)
+            draw_text(24, 54, 20, 'TV GUIDE / 042', COLOR_SUBTITLE)
+            draw_text(24, 88, 22, clock_label, COLOR_WHITE)
+
+            # Full-size framed News Panel (featured 3-line story + ticker bar below)
+            fill_rect(256, 10, 415, 160, COLOR_CARD_BG)
+            fill_rect(256, 10, 415, 30, COLOR_NEWS_HDR)
+            draw_text(266, 16, 15, 'WORLD NEWS', COLOR_SUBTITLE)
+            draw_text(534, 17, 13, 'BBC HEADLINES', COLOR_LOCATION)
+            for li, line in enumerate(featured_lines):
+                draw_text(266, 48 + li * 25, 19, line, COLOR_FEATURED, clip=(262, 42, 404, 86))
+            fill_rect(256, 132, 415, 38, COLOR_TICKER_BG)
+            fill_rect(256, 132, 415, 1, COLOR_DIVIDER)
+
+            # Right Weather Panel: 3-day cards + Now temperature strip
             defaults = ('TODAY', 'TOMORROW', 'NEXT DAY')
             for i in range(3):
                 x = 687 + i * 194
@@ -543,7 +625,15 @@ class GuideRenderer:
                 temp = f"H {'?' if high is None else high}  L {'?' if low is None else low} F"
                 draw_text(x + 10, 58, 21, temp, COLOR_WHITE)
                 draw_text(x + 10, 90, 16, day.get('condition') or '?', COLOR_WHITE, clip=(x + 6, 86, 172, 36))
-            draw_text(693, 136, 16, loc_text, COLOR_LOCATION)
+
+            fill_rect(687, 134, 572, 36, COLOR_NOW_BAR)
+            fill_rect(687, 134, 4, 36, COLOR_SUBTITLE)
+            curr_temp = '?' if curr.get('temp') is None else curr.get('temp')
+            curr_cond = _safe_text(curr.get('condition') or '?')
+            draw_text(700, 143, 15, 'NOW', COLOR_DAY_LABEL)
+            draw_text(750, 140, 20, f"{curr_temp}\N{DEGREE SIGN}F · {curr_cond}", COLOR_WHITE, clip=(746, 136, 285, 32))
+            draw_text(1038, 143, 15, loc_text, COLOR_LOCATION, clip=(1034, 136, 218, 32))
+
             fill_rect(0, 180, WIDTH, 42, COLOR_BAR_BG)
             draw_text(22, 188, 20, 'CH', COLOR_COLUMN_HDR)
             for i in range(3):
@@ -551,22 +641,24 @@ class GuideRenderer:
                 draw_text(128 + i * 384 + 14, 188, 20, label, COLOR_COLUMN_HDR)
 
         self.header_planes = self.canvas.render_yuv420p(WIDTH, HEADER_H, draw_header)
+        if now_key != self.cached_now_key:
+            self.cached_start = None
+            self.row_cache.clear()
+            self.ticker_key = None
+            self.ticker_strip = None
         self.cached_now_key = now_key
-        self.cached_start = None
-        self.row_cache.clear()
-        self.ticker_key = None
-        self.ticker_strip = None
+        self.cached_featured_idx = featured_idx
 
     def _ensure_ticker(self, headline):
         if self.ticker_strip is not None and headline == self.ticker_key:
             return self.ticker_strip
-        measured_w, _ = self.canvas.measure_text(20, headline)
-        text_w = max(32, min(3200, int(measured_w)))
+        measured_w, _ = self.canvas.measure_text(17, headline)
+        text_w = max(32, min(4800, int(measured_w)))
         strip_w = (CLIP_W + text_w + CLIP_W + 3) & ~1
 
         def draw_ticker(fill_rect, draw_text):
-            fill_rect(0, 0, strip_w, TICKER_H, COLOR_HEADER_BG)
-            draw_text(CLIP_W, 6, 20, headline, COLOR_HEADLINE)
+            fill_rect(0, 0, strip_w, TICKER_H, COLOR_TICKER_BG)
+            draw_text(CLIP_W, 5, 17, headline, COLOR_HEADLINE)
 
         ty, tu, tv = self.canvas.render_yuv420p(strip_w, TICKER_H, draw_ticker)
         self.ticker_key = headline
@@ -614,7 +706,8 @@ class GuideRenderer:
         data = self.data
         if data is None:
             return None
-        self._ensure_header(data)
+        featured_idx = math.floor(now_ms / FEATURED_NEWS_MS)
+        self._ensure_header(data, featured_idx)
         hdr_y, hdr_u, hdr_v = self.header_planes
 
         # 1. Copy static header Y/U/V top region.
@@ -624,12 +717,12 @@ class GuideRenderer:
         self.frame_u[:hdr_c_bytes] = hdr_u
         self.frame_v[:hdr_c_bytes] = hdr_v
 
-        # 2. Blit horizontally scrolled news ticker slice into the header box.
+        # 2. Blit horizontally scrolled full-width news ticker into the bottom news track.
         online = data.get('online') or {}
         news = online.get('headlines') or ['? HEADLINES UNAVAILABLE ?']
-        headline = news[(math.floor(now_ms / NEWS_ROTATE_MS) * 2654435761) % len(news)]
-        ty, tu, tv, strip_w, text_w = self._ensure_ticker(headline)
-        offset = int(((now_ms % NEWS_ROTATE_MS) / 1000.0 * 45.0) % (text_w + CLIP_W))
+        ticker_text = '   •   '.join(_safe_text(item) for item in news[:6])
+        ty, tu, tv, strip_w, text_w = self._ensure_ticker(ticker_text)
+        offset = int((now_ms / 1000.0 * 52.0) % (text_w + CLIP_W))
         max_x = max(0, strip_w - CLIP_W)
         src_x = min(offset, max_x) & ~1
         for row_y in range(TICKER_H):
@@ -715,6 +808,8 @@ class GuideStreamServer:
         self._generation = 0
         self._guide_path = None
         self._music_path = None
+        self._music_started_at = 0.0
+        self._music_duration = 0.0
         self._active_stop = None
         self._server = None
         self._thread = None
@@ -743,6 +838,8 @@ class GuideStreamServer:
                 with parent._lock:
                     guide_path = parent._guide_path
                     music_path = parent._music_path
+                    music_started_at = parent._music_started_at
+                    music_duration = parent._music_duration
                     gen = parent._generation
                     stop_evt = parent._active_stop
                 if parsed.path == music_route:
@@ -763,6 +860,8 @@ class GuideStreamServer:
                         self.send_header('Content-Length', '0')
                         self.end_headers()
                         return
+                    elapsed = max(0.0, time.time() - (music_started_at / 1000.0)) if music_started_at > 0 else 0.0
+                    start_off = mp3_start_byte_for_offset(audio_data, elapsed, music_duration)
                     self.send_response(200)
                     self.send_header('Content-Type', 'audio/mpeg')
                     self.send_header('Cache-Control', 'no-store')
@@ -770,11 +869,12 @@ class GuideStreamServer:
                     self.end_headers()
                     try:
                         chunk_size = 16384
+                        pos_off = start_off
                         while not stop_evt.is_set():
                             with parent._lock:
                                 if parent._generation != gen:
                                     break
-                            for off in range(0, len(audio_data), chunk_size):
+                            for off in range(pos_off, len(audio_data), chunk_size):
                                 if stop_evt.is_set():
                                     break
                                 with parent._lock:
@@ -782,6 +882,7 @@ class GuideStreamServer:
                                         break
                                 self.wfile.write(audio_data[off : off + chunk_size])
                                 self.wfile.flush()
+                            pos_off = 0
                     except (BrokenPipeError, ConnectionResetError, OSError):
                         pass
                     return
@@ -848,7 +949,7 @@ class GuideStreamServer:
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
 
-    def activate(self, guide_path, music_path=None):
+    def activate(self, guide_path, music_path=None, music_started_at=0, music_duration=0):
         with self._lock:
             if self._active_stop is not None:
                 self._active_stop.set()
@@ -856,6 +957,8 @@ class GuideStreamServer:
             self._generation += 1
             self._guide_path = str(guide_path)
             self._music_path = str(music_path) if music_path else None
+            self._music_started_at = float(music_started_at or 0)
+            self._music_duration = float(music_duration or 0)
             self._active_stop = threading.Event()
             return f'http://127.0.0.1:{self.port}/{self._secret}/guide.raw?gen={self._generation}'
 
@@ -870,6 +973,8 @@ class GuideStreamServer:
             self._generation += 1
             self._guide_path = None
             self._music_path = None
+            self._music_started_at = 0.0
+            self._music_duration = 0.0
             if self._active_stop is not None:
                 self._active_stop.set()
                 self._active_stop = None

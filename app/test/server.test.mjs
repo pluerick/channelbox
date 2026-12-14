@@ -556,6 +556,8 @@ test('guide music MP3 can be uploaded, exposed on channel 042, validated, and re
   const instruction = await (await request(app, '/api/device/state', { headers: deviceHeaders })).json();
   assert.equal(instruction.mode, 'guide');
   assert.equal(instruction.guideMusicPath, path.join(dir, 'guide-music.mp3'));
+  assert.ok(instruction.guideMusicStartedAt > 0);
+  assert.ok(instruction.guideMusicDuration >= 1);
 
   const removed = await post('/api/guide-music/remove', {});
   assert.equal(removed.status, 200);
