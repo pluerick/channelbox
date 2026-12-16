@@ -1,4 +1,6 @@
 import http from 'node:http';
+import dns from 'node:dns';
+import net from 'node:net';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
@@ -26,6 +28,9 @@ import { ScanPacer } from './scan-pacer.mjs';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const VERSION = readJSON(path.join(ROOT, 'package.json'), {}).version || 'unknown';
+// Prefer IPv4 and disable Node 22 Happy Eyeballs 250ms racing so slow/ULA home routers never falsely fail fetch().
+dns.setDefaultResultOrder?.('ipv4first');
+net.setDefaultAutoSelectFamily?.(false);
 const UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/pluerick/channelbox/main/app/package.json';
 const UPDATE_STATUS_FILE = '/run/channelbox-update/status.json';
 export function compareVersions(a, b) {
@@ -229,7 +234,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   }
   async function checkAvailableUpdate() {
     if (fetchUpdate) return await fetchUpdate();
-    const res = await fetch(`${UPDATE_MANIFEST_URL}?t=${Date.now()}`, { signal: AbortSignal.timeout(10000) });
+    const res = await fetch(`${UPDATE_MANIFEST_URL}?t=${Date.now()}`, { signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error(`Could not check for updates (HTTP ${res.status}).`);
     const pkg = await res.json();
     return { latest: String(pkg?.version || '').trim() };

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -19,6 +20,14 @@ STATUS_PATH = Path('/run/channelbox-update/status.json')
 SERVICE_FILE = Path('/etc/systemd/system/channelbox.service')
 UNIT_NAME = 'channelbox-updater'
 SAFE_USER_RE = re.compile(r'^[a-z_][a-z0-9_-]*$')
+
+
+def _prefer_ipv4():
+    orig = socket.getaddrinfo
+    def ipv4_first(host, port, family=0, type=0, proto=0, flags=0):
+        rows = orig(host, port, family, type, proto, flags)
+        return sorted(rows, key=lambda r: 0 if r[0] == socket.AF_INET else 1)
+    socket.getaddrinfo = ipv4_first
 
 
 def read_status(status_path=STATUS_PATH):
@@ -176,6 +185,7 @@ def main():
     elif args.start:
         print(json.dumps(start_update(args.status_path)))
     elif args.run:
+        _prefer_ipv4()
         ok = run_update(args.status_path)
         sys.exit(0 if ok else 1)
 

@@ -602,11 +602,11 @@ test('standalone device auto-adds plugged-in USB H.264 media, powers on, and cle
 });
 
 test('software update check compares versions and install starts updater only on standalone device', async t => {
-  assert.equal(compareVersions('0.5.23', '0.5.22'), 1);
-  assert.equal(compareVersions('0.5.22', '0.5.22'), 0);
+  assert.equal(compareVersions('0.5.24', '0.5.23'), 1);
+  assert.equal(compareVersions('0.5.23', '0.5.23'), 0);
   assert.equal(compareVersions('0.6.0', '0.5.99'), 1);
 
-  let latest = '0.5.23';
+  let latest = '0.5.24';
   let startedCalls = 0;
   const { post, get } = await fixture(t, {
     remote: true,
@@ -616,7 +616,7 @@ test('software update check compares versions and install starts updater only on
 
   const avail = await (await post('/api/update/check', {})).json();
   assert.equal(avail.current, VERSION);
-  assert.equal(avail.latest, '0.5.23');
+  assert.equal(avail.latest, '0.5.24');
   assert.equal(avail.updateAvailable, true);
   assert.equal(avail.canInstall, true);
 
