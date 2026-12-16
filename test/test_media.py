@@ -22,10 +22,41 @@ class MediaTests(unittest.TestCase):
             self.assertEqual(len(result['roots']),1)
             self.assertEqual(Path(result['roots'][0]['path']).name,'abc-123')
             self.assertEqual(len(result['warnings']),1)
+            lsblk_calls=[call for call in calls if 'lsblk' in call[0]]
+            self.assertEqual(len(lsblk_calls),1)
+            cols=lsblk_calls[0][lsblk_calls[0].index('--output')+1].split(',')
+            self.assertIn('NAME',cols)
+            self.assertIn('PKNAME',cols)
             mounts=[call for call in calls if call[0].endswith('/mount')]
             self.assertEqual(len(mounts),1)
             self.assertIn('ro,nodev,nosuid,noexec',mounts[0][2])
             self.assertEqual(mounts[0][-2],'/dev/sda1')
+    def test_flat_lsblk_output_uses_pkname_and_mounts_vfat_usb_partition(self):
+        devices=[
+          {'name':'/dev/sda','pkname':None,'path':'/dev/sda','type':'disk','tran':'usb','fstype':None,'mountpoints':[]},
+          {'name':'/dev/sda1','pkname':'/dev/sda','path':'/dev/sda1','type':'part','tran':None,'fstype':'vfat','label':'MEDIASTUFF','uuid':'9EEB-4985','mountpoints':[]},
+        ]
+        calls=[]
+        def run(args,**kwargs):
+            calls.append(args)
+            return SimpleNamespace(stdout=json.dumps({'blockdevices':devices}) if 'lsblk' in args[0] else '')
+        with tempfile.TemporaryDirectory() as directory:
+            result=media.scan(run,Path(directory))
+            self.assertEqual(len(result['roots']),1)
+            self.assertEqual(Path(result['roots'][0]['path']).name,'9EEB-4985')
+            mounts=[call for call in calls if call[0].endswith('/mount')]
+            self.assertEqual(len(mounts),1)
+            self.assertEqual(mounts[0][2],'ro,nodev,nosuid,noexec,umask=022')
+            self.assertEqual(mounts[0][-2],'/dev/sda1')
+    def test_nested_usb_child_without_tran_mounts_cleanly(self):
+        devices=[{'name':'/dev/sda','pkname':None,'path':'/dev/sda','type':'disk','tran':'usb','fstype':None,'mountpoints':[],
+          'children':[{'name':'/dev/sda1','pkname':'/dev/sda','path':'/dev/sda1','type':'part','tran':None,'fstype':'vfat','label':'MEDIASTUFF','uuid':'9EEB-4985','mountpoints':[]}]}]
+        def run(args,**kwargs):
+            return SimpleNamespace(stdout=json.dumps({'blockdevices':devices}) if 'lsblk' in args[0] else '')
+        with tempfile.TemporaryDirectory() as directory:
+            result=media.scan(run,Path(directory))
+            self.assertEqual(len(result['roots']),1)
+            self.assertEqual(Path(result['roots'][0]['path']).name,'9EEB-4985')
     def test_a_usb_drive_already_mounted_is_returned_without_remounting(self):
         calls=[]
         def run(args,**kwargs):

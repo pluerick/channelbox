@@ -1,4 +1,6 @@
-# Migrate to standalone ChannelBox 0.5.23
+# Migrate to standalone ChannelBox 0.5.24
+
+0.5.24 fixes `pi/media-helper.py` `lsblk` JSON discovery (`NAME,PKNAME`) so USB drive partitions mount reliably on Raspberry Pi OS Trixie, and quotes `NODE_OPTIONS` in `channelbox.service` so DNS/family flags are passed to Node.
 
 0.5.23 fixes Node.js 22 Happy Eyeballs (`autoSelectFamily`) and IPv6 ULA `fetch failed` timeouts on **Software update** checks and online weather/headlines by enforcing IPv4-first resolution and disabling Node's `250ms` address-family race in `app/src/server.mjs`, `pi/install-standalone.sh`, `pi/agent.py`, and `pi/update-helper.py`.
 
@@ -119,7 +121,7 @@ bash ~/channelbox-standalone/pi/install-standalone.sh
 ```
 
 From Windows Command Prompt, run `ChannelBox.cmd` to start or refresh the PC preview. Confirm
-both app and display show 0.5.23. Native decode speed and SMB seek latency still
+both app and display show 0.5.24. Native decode speed and SMB seek latency still
 depend on the file, decoder and network; the patch does not transcode media.
 
 This release **requires a Pi update**. The old PC-server updater is replaced by
@@ -193,7 +195,7 @@ private. It checks the bundle and module imports before stopping services.
 
 ## Verify and retire Docker
 
-Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.23**. Check a
+Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.24**. Check a
 video, guide 042, channel surfing, power/buttons/IR, and USB or SD folders.
 USB/SD playback should work with the PC shut down. SMB playback still needs its
 file server. The first boot creates a fresh lineup using H.264 files.

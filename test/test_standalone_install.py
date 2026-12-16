@@ -66,4 +66,10 @@ class StandaloneInstallTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit,'192 MiB'):
             check({'/var/tmp/stage':256,'/opt':100},separate)
 
+    def test_channelbox_service_quotes_multi_flag_node_options(self):
+        self.assertIn(
+            'Environment="NODE_OPTIONS=--max-old-space-size=96 --dns-result-order=ipv4first --no-network-family-autoselection"',
+            SOURCE,
+        )
+
 if __name__=='__main__':unittest.main()

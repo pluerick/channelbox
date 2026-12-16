@@ -9,16 +9,38 @@ import subprocess
 BASE = Path('/media/channelbox')
 FILESYSTEMS = {'ext2', 'ext3', 'ext4', 'vfat', 'exfat', 'ntfs', 'ntfs3', 'xfs', 'btrfs'}
 
-def usb_volumes(devices, usb=False):
+def usb_volumes(devices, usb=False, usb_parents=None):
+    if usb_parents is None:
+        usb_parents = set()
+        def collect(items, parent_usb=False):
+            for dev in items:
+                is_usb = parent_usb or dev.get('tran') == 'usb'
+                if is_usb:
+                    for key in ('name', 'path'):
+                        val = dev.get(key)
+                        if val:
+                            usb_parents.add(val)
+                            usb_parents.add(Path(val).name)
+                collect(dev.get('children', []), is_usb)
+        collect(devices, usb)
     for device in devices:
-        connected = usb or device.get('tran') == 'usb'
+        pk = device.get('pkname')
+        connected = usb or device.get('tran') == 'usb' or bool(
+            pk and (pk in usb_parents or Path(pk).name in usb_parents)
+        )
+        if connected:
+            for key in ('name', 'path'):
+                val = device.get(key)
+                if val:
+                    usb_parents.add(val)
+                    usb_parents.add(Path(val).name)
         if connected and device.get('type') in ('part', 'disk', 'crypt', 'lvm') and device.get('fstype'):
             yield device
-        yield from usb_volumes(device.get('children', []), connected)
+        yield from usb_volumes(device.get('children', []), connected, usb_parents)
 
 def scan(run=subprocess.run, base=BASE):
     result = run(['/usr/bin/lsblk', '--json', '--paths', '--output',
-                  'PATH,TYPE,TRAN,FSTYPE,LABEL,UUID,MOUNTPOINTS'], capture_output=True, text=True, check=True)
+                  'NAME,PKNAME,PATH,TYPE,TRAN,FSTYPE,LABEL,UUID,MOUNTPOINTS'], capture_output=True, text=True, check=True)
     roots, warnings = [], []
     for volume in usb_volumes(json.loads(result.stdout).get('blockdevices', [])):
         device = volume['path']
