@@ -1,6 +1,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -107,6 +108,98 @@ class WifiSetupTests(unittest.TestCase):
                 self.assertIn('HomeNet', ap_status['error'])
                 self.assertEqual(ap_status['apSsid'], 'ChannelBox-6A55')
                 self.assertTrue(captive_conf.exists())
+
+                self.assertIn(['rfkill', 'unblock', 'wifi'], calls)
+                self.assertIn(['nmcli', 'radio', 'wifi', 'on'], calls)
+                add_calls = [c for c in calls if c[:3] == ['nmcli', 'connection', 'add']]
+                self.assertTrue(add_calls)
+                self.assertIn('802-11-wireless.channel', add_calls[-1])
+                self.assertIn('6', add_calls[-1])
+                self.assertIn('ipv6.method', add_calls[-1])
+                self.assertIn('disabled', add_calls[-1])
+
+    def test_connect_recovers_when_nmcli_reload_times_out(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            status_file = tmp / 'status.json'
+            captive_conf = tmp / 'captive.conf'
+            profile = tmp / 'channelbox-wifi.nmconnection'
+
+            def runner(args, **kwargs):
+                if args == ['nmcli', 'connection', 'reload']:
+                    raise subprocess.TimeoutExpired(args, 25)
+                if args[:4] == ['ip', '-4', '-o', 'addr'] and len(args) > 6 and args[6] == 'wlan0':
+                    return SimpleNamespace(returncode=0, stdout='3: wlan0 inet 192.168.0.153/24\n', stderr='')
+                return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+            mgr = wifi_setup.WifiSetupManager(status_file, captive_conf, profile, runner=runner)
+            with patch.object(wifi_setup, 'current_hostname', return_value='channelbox-d066'), \
+                 patch.object(wifi_setup.time, 'sleep'):
+                ok = mgr.connect_to_wifi('HomeNet', 'secretpass123')
+            self.assertTrue(ok)
+            saved_status = json.loads(status_file.read_text(encoding='utf-8'))
+            self.assertEqual(saved_status['mode'], 'connected')
+            self.assertEqual(saved_status['ip'], '192.168.0.153')
+
+    def test_hotspot_cancels_on_usb_media_and_times_out_after_five_minutes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            status_file = tmp / 'status.json'
+            captive_conf = tmp / 'captive.conf'
+            profile = tmp / 'channelbox-wifi.nmconnection'
+            calls = []
+            usb_state = [(False, False)]
+
+            def runner(args, **kwargs):
+                calls.append(args)
+                return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+            mgr = wifi_setup.WifiSetupManager(status_file, captive_conf, profile, runner=runner)
+            with patch.object(wifi_setup, 'current_hostname', return_value='channelbox-d066'), \
+                 patch.object(mgr, 'start_http'), \
+                 patch.object(mgr, 'usb_media_status', side_effect=lambda: usb_state[0]), \
+                 patch.object(wifi_setup.time, 'monotonic', side_effect=[100.0, 110.0, 410.0]):
+                mgr.start_ap(rescan=False)
+                self.assertEqual(mgr.mode, 'ap')
+
+                # Plugging in USB media while in AP cancels hotspot immediately
+                usb_state[0] = (True, False)
+                mgr.step(startup=False)
+                self.assertEqual(mgr.mode, 'usb')
+                self.assertIn(['nmcli', 'connection', 'down', wifi_setup.AP_CON_NAME], calls)
+                self.assertIn(['nmcli', 'radio', 'wifi', 'off'], calls)
+
+                # Reset back to AP at t=110.0, then advance past AP_TIMEOUT (300s) -> t=410.0
+                usb_state[0] = (False, False)
+                mgr.start_ap(rescan=False)
+                mgr.step(startup=False)
+                self.assertEqual(mgr.mode, 'timeout')
+
+                # Plugging in USB even after timeout switches cleanly to USB playback mode
+                usb_state[0] = (True, False)
+                mgr.step(startup=False)
+                self.assertEqual(mgr.mode, 'usb')
+
+    def test_startup_skips_hotspot_when_usb_media_is_already_plugged_in(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            mgr = wifi_setup.WifiSetupManager(
+                tmp / 'status.json', tmp / 'captive.conf', tmp / 'wifi.nmconnection',
+                runner=lambda args, **kwargs: SimpleNamespace(returncode=0, stdout='', stderr=''),
+            )
+            with patch.object(mgr, 'usb_media_status', return_value=(True, False)), \
+                 patch.object(mgr, 'start_ap') as mock_ap:
+                mgr.stopping.set()
+                # Verify run() with immediate USB ready enters usb mode without starting AP
+                mgr.stopping.clear()
+                orig_wait = mgr.stopping.wait
+                def stop_soon(t):
+                    mgr.stopping.set()
+                    return True
+                with patch.object(mgr.stopping, 'wait', side_effect=stop_soon):
+                    mgr.run()
+                self.assertEqual(mgr.mode, 'usb')
+                mock_ap.assert_not_called()
 
 
 if __name__ == '__main__':

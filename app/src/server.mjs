@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readJSON, readLibraryCatalog, writeJSON } from './store.mjs';
 import { Scheduler } from './scheduler.mjs';
-import { Library } from './library.mjs';
+import { Library, ignoredMediaPath } from './library.mjs';
 import { Player } from './player.mjs';
 import { Controller } from './controller.mjs';
 import { exec, findTool } from './tools.mjs';
@@ -26,7 +26,43 @@ import { ScanPacer } from './scan-pacer.mjs';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const VERSION = readJSON(path.join(ROOT, 'package.json'), {}).version || 'unknown';
+const UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/pluerick/channelbox/main/app/package.json';
+const UPDATE_STATUS_FILE = '/run/channelbox-update/status.json';
+export function compareVersions(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map(n => Number.parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map(n => Number.parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const da = pa[i] || 0, db = pb[i] || 0;
+    if (da !== db) return da > db ? 1 : -1;
+  }
+  return 0;
+}
+async function hasUsbBlockDevice() {
+  try {
+    const entries = await fs.readdir('/sys/block');
+    return entries.some(name => /^(?:sd[a-z]+|nvme\d+n\d+)$/.test(name));
+  } catch {
+    return true;
+  }
+}
 const MAX_GUIDE_MUSIC_BYTES = 20 * 1024 * 1024;
+const VIDEO_EXTENSIONS = new Set(['.mp4', '.mkv', '.avi', '.mov', '.m4v', '.ts', '.m2ts', '.webm', '.mpg', '.mpeg', '.wmv']);
+async function hasVideoFiles(dir, depth = 0, state = { seen: 0 }) {
+  if (depth > 4 || state.seen > 2000 || ignoredMediaPath(dir)) return false;
+  let entries;
+  try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch { return false; }
+  for (const entry of entries) {
+    if (++state.seen > 2000) return false;
+    const full = path.join(dir, entry.name);
+    if (ignoredMediaPath(full)) continue;
+    if (entry.isFile() && VIDEO_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) return true;
+    if (entry.isDirectory() && !entry.isSymbolicLink() && !entry.name.startsWith('.')) {
+      if (await hasVideoFiles(full, depth + 1, state)) return true;
+    }
+  }
+  return false;
+}
 function isMp3Buffer(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < 16) return false;
   if (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) return true;
@@ -49,7 +85,7 @@ async function readBinaryBody(req, maxBytes) {
 const local = address => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
 const equal = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA || path.join(root, 'runtime'), simulate = false, remote = process.env.CHANNELBOX_DEVICE === '1', guideOptions = {}, storage:providedStorage, publicHosts = [], deferInitialSave = false, network: providedNetwork, vault: providedVault } = {}) {
+export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA || path.join(root, 'runtime'), simulate = false, remote = process.env.CHANNELBOX_DEVICE === '1', guideOptions = {}, storage:providedStorage, publicHosts = [], deferInitialSave = false, network: providedNetwork, vault: providedVault, fetchUpdate, startUpdate, updateStatusFile = UPDATE_STATUS_FILE } = {}) {
   const stateFile = path.join(dataDir, 'state.json');
   const catalogFile = path.join(dataDir, 'catalog.json');
   const guideMusicFile = path.join(dataDir, 'guide-music.mp3');
@@ -94,6 +130,10 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   const storage=providedStorage||new Storage();
   const library = new Library(readLibraryCatalog(dataDir, saved), ffprobe, () => save({ catalog: true }), network, undefined, storage);
   let manualScan = false, deferredScan = false;
+  let mountedUsbPaths = new Set();
+  let usbCheckBusy = false;
+  let usbScanning = false;
+  let usbAutoPlayPending = false;
   const deviceWaiters = new Set();
   const notifyDevice = () => { for (const wake of deviceWaiters) wake(); deviceWaiters.clear(); };
   const scanPacer=remote?new ScanPacer({ shouldPause: () => !manualScan && controller.power && scheduler.data.pool.length > 0 }):null;
@@ -123,9 +163,100 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
     }
   }
   controller.syncPool(); save({ catalog: !catalogPersisted });
+  function mountedUsbMediaCount() {
+    if (!mountedUsbPaths.size) return 0;
+    const activeIds = new Set(
+      library.sources
+        .filter(s => s.kind === 'usb' && s.enabled !== false && s.mountRoot && mountedUsbPaths.has(path.resolve(s.mountRoot)))
+        .map(s => s.id)
+    );
+    if (!activeIds.size) return 0;
+    let count = 0;
+    for (const item of library.pool()) {
+      if (activeIds.has(item.sourceId)) count++;
+    }
+    return count;
+  }
+  async function checkUsbAutoplay() {
+    if (!remote || (!providedStorage && process.platform !== 'linux') || closing || usbCheckBusy) return;
+    usbCheckBusy = true;
+    try {
+      if (!providedStorage && process.platform === 'linux' && !mountedUsbPaths.size && !(await hasUsbBlockDevice())) {
+        return;
+      }
+      const { roots } = await storage.roots();
+      const usbRoots = (roots || []).filter(r => r && r.kind === 'usb' && r.path);
+      const nextMounted = new Set(usbRoots.map(r => path.resolve(r.path)));
+      mountedUsbPaths = nextMounted;
+      for (const s of library.sources) {
+        if (s.kind === 'usb' && s.mountRoot && !mountedUsbPaths.has(path.resolve(s.mountRoot))) {
+          s.online = false;
+        }
+      }
+      let shouldScan = false;
+      for (const drive of usbRoots) {
+        const normRoot = path.resolve(drive.path);
+        const existing = library.sources.find(
+          s => path.resolve(s.path) === normRoot || (s.mountRoot && path.resolve(s.mountRoot) === normRoot)
+        );
+        if (!existing) {
+          if (await hasVideoFiles(drive.path)) {
+            const added = library.add(drive.path, true);
+            Object.assign(added, { kind: 'usb', mountRoot: drive.path, autoAdded: true });
+            usbAutoPlayPending = true;
+            shouldScan = true;
+          }
+        } else if (existing.enabled !== false && existing.approved) {
+          if (existing.online !== true || mountedUsbMediaCount() === 0) {
+            usbAutoPlayPending = true;
+            shouldScan = true;
+          }
+        }
+      }
+      if (shouldScan && !scanPromise) {
+        usbScanning = true;
+        save({ catalog: true });
+        void scan({ manual: true }).finally(() => { usbScanning = false; });
+      } else if (mountedUsbMediaCount() > 0) {
+        usbAutoPlayPending = false;
+        if (!controller.power) await control('power');
+      }
+    } catch {
+      // USB discovery errors are transient while drives settle.
+    } finally {
+      usbCheckBusy = false;
+    }
+  }
+  async function checkAvailableUpdate() {
+    if (fetchUpdate) return await fetchUpdate();
+    const res = await fetch(`${UPDATE_MANIFEST_URL}?t=${Date.now()}`, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) throw new Error(`Could not check for updates (HTTP ${res.status}).`);
+    const pkg = await res.json();
+    return { latest: String(pkg?.version || '').trim() };
+  }
+  async function launchUpdateInstaller() {
+    if (!remote) throw new Error('Updates can only be installed directly on the Raspberry Pi.');
+    if (startUpdate) return await startUpdate();
+    const helper = process.env.CHANNELBOX_UPDATE_HELPER || '/opt/channelbox/pi/update-helper.py';
+    const { stdout } = await exec('sudo', ['-n', helper, '--start'], { timeout: 15000 });
+    return JSON.parse(stdout || '{"ok":true,"started":true}');
+  }
+  async function readUpdateStatus() {
+    try {
+      const parsed = JSON.parse(await fs.readFile(updateStatusFile, 'utf8'));
+      return parsed && typeof parsed === 'object' ? parsed : { state: 'idle' };
+    } catch {
+      return { state: 'idle' };
+    }
+  }
   function publishLibrary(){
     clearTimeout(poolTimer);poolTimer=null;if(closing)return;
-    lastPoolSync=Date.now();controller.syncPool();save({ catalog: true });if(controller.power)void controller.tick();
+    lastPoolSync=Date.now();controller.syncPool();save({ catalog: true });notifyDevice();
+    if (usbAutoPlayPending && mountedUsbMediaCount() > 0) {
+      usbAutoPlayPending = false;
+      if (!controller.power) void control('power');
+    }
+    if(controller.power)void controller.tick();
   }
   library.onChange=()=>{
     if(closing||poolTimer)return;
@@ -267,7 +398,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
           attempts.set(ip, attempt);
           if (++attempt.count > 10) return reply(res, 429, { error: 'Try again in a minute.' });
           const data = await body(req);
-          if (!equal(String(data.code || '').trim().toUpperCase(), pairingCode)) return reply(res, 403, { error: 'Pairing code does not match.' });
+          if (!equal(String(data.code || '').replace(/[\s-]+/g, '').toUpperCase(), pairingCode)) return reply(res, 403, { error: 'Pairing code does not match.' });
           return reply(res, 200, { token: deviceToken });
         }
         if (!equal(req.headers.authorization, `Bearer ${deviceToken}`)) return reply(res, 401, { error: 'Device authentication required.' });
@@ -298,7 +429,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
             });
             if (req.destroyed || res.writableEnded) return;
           }
-          return reply(res, 200, { ...player.instruction(), ir: infrared.instruction(), pairingCode });
+          return reply(res, 200, { ...player.instruction(), ir: infrared.instruction(), pairingCode, mediaCount: library.pool().length });
         }
         if (endpoint === '/api/device/dial' && req.method === 'GET') {
           const channels = scheduler.guide().map(channel => {
@@ -327,7 +458,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
           if (now - attempt.since > 60000) { attempt.count = 0; attempt.since = now; }
           attempts.set(ip, attempt); if (++attempt.count > 10) return reply(res, 429, { error: 'Try again in a minute.' });
           const data = await body(req);
-          if (!equal(String(data.code || '').trim().toUpperCase(), pairingCode)) return reply(res, 403, { error: 'Pairing code does not match.' });
+          if (!equal(String(data.code || '').replace(/[\s-]+/g, '').toUpperCase(), pairingCode)) return reply(res, 403, { error: 'Pairing code does not match.' });
           return reply(res, 200, { ok: true }, { 'Set-Cookie': `channelbox=${secret}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000` });
         }
         if (!authed(req)) return reply(res, 401, { error: 'Pair this remote first.' });
@@ -366,6 +497,21 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
           reply(res,200,{ok:true});setImmediate(()=>server.emit('requested-restart'));return;
         }
         if (endpoint === '/api/control') { await control(data.action, data.channel); return reply(res, 200, snapshot()); }
+        if (endpoint === '/api/update/check') {
+          const info = await checkAvailableUpdate();
+          const latest = String(info?.latest || '').trim();
+          if (!latest) throw new Error('Latest release version was unavailable.');
+          return reply(res, 200, {
+            current: VERSION,
+            latest,
+            updateAvailable: compareVersions(latest, VERSION) > 0,
+            canInstall: Boolean(remote && (startUpdate || process.platform === 'linux')),
+          });
+        }
+        if (endpoint === '/api/update/install') {
+          const result = await launchUpdateInstaller();
+          return reply(res, 202, { ok: true, ...result });
+        }
         if(endpoint==='/api/settings'){guideData.configure(data);save();void guideData.refresh(true);return reply(res,200,guideData.settings());}
         if (endpoint === '/api/ir') { const result = infrared.configure(data); notifyDevice(); return reply(res, 200, result); }
         if (endpoint === '/api/fullscreen') {
@@ -433,12 +579,18 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
         return reply(res, 404, { error: 'No such action.' });
       }
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed.' });
-      if (endpoint === '/api/health') return reply(res, 200, { ok: true, application: 'channelbox', version: VERSION, mode: development?'windows-dev':remote ? 'standalone-pi' : 'local', pid: process.pid });
+      if (endpoint === '/api/health') return reply(res, 200, {
+        ok: true, application: 'channelbox', version: VERSION,
+        mode: development ? 'windows-dev' : remote ? 'standalone-pi' : 'local', pid: process.pid,
+        usbMediaReady: mountedUsbMediaCount() > 0,
+        usbScanning: Boolean(usbScanning || (library.status.running && mountedUsbPaths.size > 0 && mountedUsbMediaCount() === 0)),
+      });
       if (endpoint.startsWith('/api/')) {
         if (!authed(req)) return reply(res, 401, { error: 'Pair this remote first.' });
         if (endpoint === '/api/status') return reply(res, 200, snapshot());
         if(endpoint==='/api/guide')return reply(res,200,guideSnapshot());
         if(endpoint==='/api/storage')return reply(res,200,url.searchParams.has('path')?await storage.browse(url.searchParams.get('path')):await storage.roots());
+        if (endpoint === '/api/update/status') return reply(res, 200, await readUpdateStatus());
         if (endpoint === '/api/pair') return reply(res, 200, { code: pairingCode });
         if (endpoint === '/api/library') return reply(res, 200, { sources: publicSources(),
           items: library.items.map(m => ({ ...m, allowed: library.approved(m) })) });
@@ -484,6 +636,10 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
     };
     intervals.push(setInterval(maybeAutoScan, 600000));
     maybeAutoScan();
+    if (remote && (Boolean(providedStorage) || process.platform === 'linux')) {
+      void checkUsbAutoplay();
+      intervals.push(setInterval(() => { if (!closing) void checkUsbAutoplay(); }, 5000));
+    }
   }
   async function close() {
     closing = true; notifyDevice(); intervals.forEach(clearInterval);clearTimeout(saveTimer);clearTimeout(poolTimer);controller.close();guideData.close();
@@ -492,7 +648,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
     if (scanPromise) await scanPromise; save({ catalog: !catalogPersisted });await Promise.all([stateWriter.flush(), catalogWriter.flush()]);
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
   }
-  return { server, scheduler, library, controller, player, network, vault, startTimers, close, snapshot, pairingCode, secret, get addresses() { return currentAddresses(); }, stateFile, catalogFile };
+  return { server, scheduler, library, controller, player, network, vault, startTimers, close, snapshot, checkUsbAutoplay, pairingCode, secret, get addresses() { return currentAddresses(); }, stateFile, catalogFile };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

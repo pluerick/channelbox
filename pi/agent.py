@@ -30,7 +30,7 @@ try:
 except ImportError:
     GuideStreamServer = None
 
-CLIENT_VERSION = '0.5.20'
+CLIENT_VERSION = '0.5.22'
 WIFI_STATUS_PATH = Path('/run/channelbox-wifi/status.json')
 
 def log(message):
@@ -303,6 +303,8 @@ class Agent:
         self._hosts_checked_at = 0.0
         self.wifi_status_path = Path(wifi_status_path)
         self.pairing_code = ''
+        self.media_count = None
+        self.desired_mode = ''
         self.wifi_dismissed_at = 0.0
         self.player = player or Mpv(config)
         if guide_stream is not None:
@@ -394,33 +396,45 @@ class Agent:
             raw = self.wifi_status_path.read_text(encoding='utf-8')
             data = json.loads(raw)
         except (OSError, ValueError):
-            return
+            data = {}
         if not isinstance(data, dict):
-            return
+            data = {}
         mode = str(data.get('mode') or '')
+        host = socket.gethostname().strip().lower().rstrip('.') or 'channelbox'
+        default_local_url = f'http://{host}.local:{self.port}'
         local_url = str(data.get('localUrl') or '')
         ip_url = str(data.get('ipUrl') or '')
-        network_hint = ' · '.join(part for part in (local_url, ip_url) if part)
+        network_hint = ' · '.join(part for part in (local_url or default_local_url, ip_url) if part)
         overlay = {}
         if mode in ('ap', 'connecting'):
             overlay = {
                 'mode': mode,
                 'apSsid': str(data.get('apSsid') or 'ChannelBox-Setup'),
                 'apIp': str(data.get('apIp') or '10.42.0.1'),
-                'localUrl': local_url,
+                'localUrl': local_url or default_local_url,
                 'targetSsid': str(data.get('targetSsid') or ''),
                 'error': str(data.get('error') or ''),
             }
         elif mode == 'connected':
             connected_at = float(data.get('connectedAt') or 0)
-            if data.get('fromSetup') and connected_at > self.wifi_dismissed_at and (time.time() - connected_at) < 35:
+            if data.get('fromSetup') and connected_at > self.wifi_dismissed_at and (time.time() - connected_at) < 60:
                 overlay = {
                     'mode': 'connected',
                     'ssid': str(data.get('ssid') or 'Wi-Fi'),
                     'ipUrl': ip_url,
-                    'localUrl': local_url,
+                    'localUrl': local_url or default_local_url,
                     'pairingCode': self.pairing_code,
                 }
+        elif mode == 'timeout':
+            overlay = {'mode': 'timeout'}
+        if not overlay and mode != 'usb' and self.media_count == 0 and self.desired_mode != 'guide' and self.pairing_code:
+            overlay = {
+                'mode': 'pair',
+                'ssid': str(data.get('ssid') or ''),
+                'ipUrl': ip_url,
+                'localUrl': local_url or default_local_url,
+                'pairingCode': self.pairing_code,
+            }
         if self.display.set_wifi(overlay, network_hint):
             self.wake_playback.set()
 
@@ -438,6 +452,7 @@ class Agent:
         self.wake_playback.set()
 
     def accept_instruction(self, desired, acknowledged=None):
+        should_refresh_wifi = False
         with self.selection_lock:
             if acknowledged is not None:
                 self.control_ack = max(self.control_ack, acknowledged)
@@ -447,10 +462,16 @@ class Agent:
             sequence = desired.get('sequence', -1)
             if session == self.instruction_session and sequence < self.instruction_sequence:
                 return
+            prev_pairing = self.pairing_code
+            prev_media = self.media_count
+            prev_mode = self.desired_mode
             self.instruction_session = session
             self.instruction_sequence = sequence
             if desired.get('pairingCode'):
                 self.pairing_code = str(desired['pairingCode'])
+            self.desired_mode = str(desired.get('mode') or '')
+            if 'mediaCount' in desired and desired.get('mediaCount') is not None:
+                self.media_count = int(desired['mediaCount'])
             feedback = desired.get('feedback')
             if feedback is None:
                 # Support a receiver-first upgrade from the original server.
@@ -479,6 +500,9 @@ class Agent:
                 splash = None
             self.display.update(feedback, loading, splash=splash)
             self.wake_playback.set()
+            should_refresh_wifi = (self.pairing_code, self.media_count, self.desired_mode) != (prev_pairing, prev_media, prev_mode)
+        if should_refresh_wifi:
+            self.update_wifi_status()
 
     def send_ir(self, frame):
         result = self.api('/api/device/ir', frame)

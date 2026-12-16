@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { createApp, ROOT, VERSION } from '../src/server.mjs';
+import { createApp, ROOT, VERSION, compareVersions } from '../src/server.mjs';
 import { DIGIT_TIMEOUT_MS } from '../src/controller.mjs';
 import {Scheduler} from '../src/scheduler.mjs';
 
@@ -293,7 +293,8 @@ test('LAN controllers require pairing and a paired cookie authorizes them', asyn
   const { app } = await fixture(t);
   const remote = '192.168.0.250';
   assert.equal((await request(app, '/api/status', { remote })).status, 401);
-  const login = await request(app, '/api/login', { method: 'POST', data: { code: app.pairingCode }, remote });
+  const grouped = `${app.pairingCode.slice(0, 4)}-${app.pairingCode.slice(4, 8)} ${app.pairingCode.slice(8)}`.toLowerCase();
+  const login = await request(app, '/api/login', { method: 'POST', data: { code: grouped }, remote });
   assert.equal(login.status, 200); const cookie = login.headers.get('set-cookie').split(';')[0];
   assert.equal((await request(app, '/api/status', { headers: { Cookie: cookie }, remote })).status, 200);
   assert.equal((await request(app, '/api/pair', { headers: { Cookie: cookie }, remote })).status, 200);
@@ -551,10 +552,12 @@ test('guide music MP3 can be uploaded, exposed on channel 042, validated, and re
   await post('/api/control', { action: 'power' });
   await post('/api/control', { action: 'tune', channel: 42 });
   await app.controller.tick();
-  const enroll = await request(app, '/api/device/enroll', { method: 'POST', data: { code: app.pairingCode } });
+  const grouped = `${app.pairingCode.slice(0, 4)}-${app.pairingCode.slice(4, 8)} ${app.pairingCode.slice(8)}`.toLowerCase();
+  const enroll = await request(app, '/api/device/enroll', { method: 'POST', data: { code: grouped } });
   const deviceHeaders = { Authorization: `Bearer ${(await enroll.json()).token}` };
   const instruction = await (await request(app, '/api/device/state', { headers: deviceHeaders })).json();
   assert.equal(instruction.mode, 'guide');
+  assert.equal(typeof instruction.mediaCount, 'number');
   assert.equal(instruction.guideMusicPath, path.join(dir, 'guide-music.mp3'));
   assert.ok(instruction.guideMusicStartedAt > 0);
   assert.ok(instruction.guideMusicDuration >= 1);
@@ -563,4 +566,70 @@ test('guide music MP3 can be uploaded, exposed on channel 042, validated, and re
   assert.equal(removed.status, 200);
   assert.equal((await removed.json()).guideMusic.configured, false);
   await assert.rejects(fs.access(path.join(dir, 'guide-music.mp3')));
+});
+
+test('standalone device auto-adds plugged-in USB H.264 media, powers on, and clears readiness when unplugged', async t => {
+  const usbDir = await fs.mkdtemp(path.join(os.tmpdir(), 'channelbox-usb-auto-'));
+  await fs.mkdir(path.join(usbDir, 'tv'), { recursive: true });
+  await fs.writeFile(path.join(usbDir, 'tv', 'Show.S01E01.mp4'), Buffer.alloc(128));
+  let plugged = true;
+  const storage = {
+    roots: async () => ({ roots: plugged ? [{ path: usbDir, kind: 'usb', label: 'TESTUSB' }] : [], warnings: [] }),
+    mounted: async root => plugged && path.resolve(root) === path.resolve(usbDir),
+    browse: async folder => ({ path: folder, folders: [], parent: null }),
+    classify: async () => (plugged ? { path: usbDir, kind: 'usb', label: 'TESTUSB' } : undefined),
+  };
+  const { app, get } = await fixture(t, { remote: true, storage });
+  t.after(async () => { await fs.rm(usbDir, { recursive: true, force: true }); });
+  app.library.probeMedia = async () => ({ codec: 'h264', duration: 900, width: 1280, height: 720, metadataVersion: 1 });
+
+  await app.checkUsbAutoplay();
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline && (!app.controller.power || app.library.pool().length === 0)) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.equal(app.library.sources.length, 1);
+  assert.equal(app.library.sources[0].kind, 'usb');
+  assert.equal(app.library.pool().length, 1);
+  assert.equal(app.controller.power, true);
+  const readyHealth = await (await get('/api/health')).json();
+  assert.equal(readyHealth.usbMediaReady, true);
+
+  plugged = false;
+  await app.checkUsbAutoplay();
+  const unpluggedHealth = await (await get('/api/health')).json();
+  assert.equal(unpluggedHealth.usbMediaReady, false);
+});
+
+test('software update check compares versions and install starts updater only on standalone device', async t => {
+  assert.equal(compareVersions('0.5.23', '0.5.22'), 1);
+  assert.equal(compareVersions('0.5.22', '0.5.22'), 0);
+  assert.equal(compareVersions('0.6.0', '0.5.99'), 1);
+
+  let latest = '0.5.23';
+  let startedCalls = 0;
+  const { post, get } = await fixture(t, {
+    remote: true,
+    fetchUpdate: async () => ({ latest }),
+    startUpdate: async () => { startedCalls++; return { ok: true, started: true }; },
+  });
+
+  const avail = await (await post('/api/update/check', {})).json();
+  assert.equal(avail.current, VERSION);
+  assert.equal(avail.latest, '0.5.23');
+  assert.equal(avail.updateAvailable, true);
+  assert.equal(avail.canInstall, true);
+
+  latest = VERSION;
+  const same = await (await post('/api/update/check', {})).json();
+  assert.equal(same.updateAvailable, false);
+
+  const install = await post('/api/update/install', {});
+  assert.equal(install.status, 202);
+  assert.equal(startedCalls, 1);
+  assert.equal((await (await get('/api/update/status')).json()).state, 'idle');
+
+  const pc = await fixture(t, { remote: false, fetchUpdate: async () => ({ latest: '9.9.9' }) });
+  const pcInstall = await pc.post('/api/update/install', {});
+  assert.equal(pcInstall.status, 400);
 });

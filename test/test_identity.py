@@ -89,6 +89,16 @@ class IdentityTests(unittest.TestCase):
             self.assertIn('127.0.1.1\tchannelbox-ccdd', hosts3)
             self.assertEqual(b3, '10000000aabbccdd')
 
+    def test_firstboot_ownership_repair_and_trixie_prepare_image_cleanup(self):
+        identity_src = SCRIPT.read_text(encoding='utf-8')
+        self.assertIn('chown --reference="$data_dir"', identity_src)
+        self.assertIn('chown --reference="$client_dir"', identity_src)
+
+        prep_src = (SCRIPT.parent / 'prepare-image.sh').read_text(encoding='utf-8')
+        self.assertIn('/etc/netplan/*.yaml', prep_src)
+        self.assertIn('/boot/firmware/network-config', prep_src)
+        self.assertIn('99-channelbox-no-network.cfg', prep_src)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -72,6 +72,7 @@ function render() {
   const music = state.guideMusic || {};
   if ($('guide-music-status')) $('guide-music-status').textContent = music.configured ? `Active track: ${music.filename || 'guide-music.mp3'}` : 'No background music uploaded.';
   if ($('guide-music-remove')) $('guide-music-remove').hidden = !music.configured;
+  if ($('update-status')) $('update-status').textContent = `Installed version: v${state.version}`;
   $('fullscreen').hidden = state.player.backend === 'local-pi';
   $('on-air').textContent = on ? '● ON AIR' : 'STANDBY'; $('on-air').classList.toggle('live', on);
   $('screen').classList.toggle('standby', !on); $('channel-number').textContent = String(state.selected).padStart(3, '0');
@@ -216,6 +217,76 @@ $('guide-music-remove')?.addEventListener('click', async () => {
     if ($('guide-music-result')) $('guide-music-result').textContent = e.message;
   } finally {
     if ($('guide-music-remove')) $('guide-music-remove').disabled = false;
+  }
+});
+let updateInstalling = false;
+$('update-check')?.addEventListener('click', async () => {
+  if (updateInstalling) return;
+  if ($('update-check')) $('update-check').disabled = true;
+  if ($('update-install')) $('update-install').hidden = true;
+  if ($('update-result')) $('update-result').textContent = 'Checking GitHub for updates…';
+  try {
+    const info = await api('update/check', {});
+    if (info.updateAvailable) {
+      if ($('update-install')) $('update-install').hidden = !info.canInstall;
+      if ($('update-result')) {
+        $('update-result').textContent = info.canInstall
+          ? `Update available: v${info.latest} (installed v${info.current}).`
+          : `Update available: v${info.latest} (install from the Raspberry Pi web page).`;
+      }
+    } else if ($('update-result')) {
+      $('update-result').textContent = `ChannelBox is up to date (v${info.current}).`;
+    }
+  } catch (e) {
+    if ($('update-result')) $('update-result').textContent = e.message;
+  } finally {
+    if ($('update-check')) $('update-check').disabled = false;
+  }
+});
+$('update-install')?.addEventListener('click', async () => {
+  if (updateInstalling) return;
+  updateInstalling = true;
+  const startingVersion = state?.version;
+  if ($('update-check')) $('update-check').disabled = true;
+  if ($('update-install')) $('update-install').disabled = true;
+  if ($('update-result')) $('update-result').textContent = 'Starting update… ChannelBox will restart automatically.';
+  try {
+    await api('update/install', {});
+    const deadline = Date.now() + 180000;
+    let sawRestart = false;
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      try {
+        const res = await fetch('/api/health', { cache: 'no-store' });
+        if (res.ok) {
+          const health = await res.json();
+          if (sawRestart || (startingVersion && health.version && health.version !== startingVersion)) {
+            location.reload();
+            return;
+          }
+          const stRes = await fetch('/api/update/status', { cache: 'no-store' });
+          if (stRes.ok) {
+            const st = await stRes.json();
+            if (st.message && $('update-result')) $('update-result').textContent = st.message;
+            if (st.state === 'done') { location.reload(); return; }
+            if (st.state === 'error') throw new Error(st.message || 'Update failed.');
+          }
+        } else {
+          sawRestart = true;
+        }
+      } catch (err) {
+        if (err && err.message && err.message !== 'Failed to fetch' && !/network/i.test(err.message)) {
+          throw err;
+        }
+        sawRestart = true;
+      }
+    }
+    throw new Error('Update timed out waiting for ChannelBox to restart.');
+  } catch (e) {
+    if ($('update-result')) $('update-result').textContent = e.message;
+    updateInstalling = false;
+    if ($('update-check')) $('update-check').disabled = false;
+    if ($('update-install')) $('update-install').disabled = false;
   }
 });
 $('power').addEventListener('click', () => action('power'));

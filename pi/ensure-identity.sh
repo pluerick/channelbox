@@ -127,12 +127,27 @@ if [[ -n "$board_serial" ]]; then
   printf '%s\n' "$board_serial" > "$board_serial_file"
 fi
 
-if (( is_firstboot == 1 && dry_run == 0 )); then
+if (( dry_run == 0 )); then
   data_dir="$(dirname "$state_file")"
-  rm -f "$state_file" "$data_dir/catalog.json" "$data_dir"/credentials* "$firstboot_file"
-  if [[ -x /opt/channelbox-node/bin/node && -f /opt/channelbox/app/scripts/configure-device.mjs ]]; then
-    /opt/channelbox-node/bin/node /opt/channelbox/app/scripts/configure-device.mjs "$data_dir" /etc/channelbox-client/config.json '' '' true
+  if (( is_firstboot == 1 )); then
+    rm -f "$state_file" "$data_dir/catalog.json" "$data_dir"/credentials* "$firstboot_file"
+    node_bin=/opt/channelbox-node/bin/node
+    if [[ ! -x "$node_bin" ]]; then
+      node_bin="$(command -v node || true)"
+    fi
+    if [[ -n "$node_bin" && -x "$node_bin" && -f /opt/channelbox/app/scripts/configure-device.mjs ]]; then
+      "$node_bin" /opt/channelbox/app/scripts/configure-device.mjs "$data_dir" /etc/channelbox-client/config.json '' '' true
+    fi
   fi
+  if [[ -d "$data_dir" ]]; then
+    chown --reference="$data_dir" "$data_dir"/*.json "$data_dir"/*.bak 2>/dev/null || true
+  fi
+  client_dir=/etc/channelbox-client
+  if [[ -d "$client_dir" ]]; then
+    chown --reference="$client_dir" "$client_dir"/config.json "$client_dir"/config.json.bak 2>/dev/null || true
+    chmod 0600 "$client_dir"/config.json "$client_dir"/config.json.bak 2>/dev/null || true
+  fi
+  chmod 0600 "$state_file" "$state_file.bak" 2>/dev/null || true
 fi
 
 echo "hostname=${new_hostname:-$target_hostname} serial=${board_serial:-unknown} renamed=$should_rename"

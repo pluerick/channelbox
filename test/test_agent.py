@@ -630,4 +630,68 @@ class ReceiverTests(unittest.TestCase):
         self.assertEqual(calls[0][1], 30)
         self.assertEqual(calls[0][0].get_header('X-channelbox-filename'), 'theme.mp3')
 
+    def test_empty_media_displays_pairing_screen_until_guide_or_media_added(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            wifi_file = tmp / 'wifi.json'
+            wifi_file.write_text(json.dumps({
+                'mode': 'connected',
+                'ssid': 'HomeNet',
+                'localUrl': 'http://channelbox-d066.local:8778',
+                'ipUrl': 'http://192.168.0.153:8778',
+                'fromSetup': False,
+                'connectedAt': 100.0,
+            }), encoding='utf-8')
+            player = SimpleNamespace(overlay_path=tmp / 'display.json', ensure=lambda: False, command=lambda cmd: None)
+            with patch.object(agent, 'local_hosts', return_value={'channelbox-d066.local'}):
+                receiver = agent.Agent({'server': 'http://127.0.0.1:8779', 'token': 'x'}, player, guide_stream=False, wifi_status_path=wifi_file)
+
+            receiver.accept_instruction({
+                'session': 's1', 'sequence': 1, 'revision': 'r1',
+                'mode': 'standby', 'mediaCount': 0, 'pairingCode': '0A09CF513A55',
+                'feedback': {'power': False, 'channel': 1, 'title': 'Standby'},
+            })
+            state1 = json.loads(player.overlay_path.read_text())
+            self.assertEqual(state1['wifi']['mode'], 'pair')
+            self.assertEqual(state1['wifi']['pairingCode'], '0A09CF513A55')
+            self.assertEqual(state1['wifi']['ipUrl'], 'http://192.168.0.153:8778')
+            self.assertEqual(state1['wifi']['localUrl'], 'http://channelbox-d066.local:8778')
+
+            receiver.accept_instruction({
+                'session': 's1', 'sequence': 2, 'revision': 'r2',
+                'mode': 'empty', 'mediaCount': 0, 'pairingCode': '0A09CF513A55',
+                'feedback': {'power': True, 'channel': 1, 'title': 'Add media'},
+            })
+            receiver.control('power')
+            state2 = json.loads(player.overlay_path.read_text())
+            self.assertEqual(state2['wifi']['mode'], 'pair')
+
+            receiver.accept_instruction({
+                'session': 's1', 'sequence': 3, 'revision': 'r3',
+                'mode': 'guide', 'mediaCount': 0, 'pairingCode': '0A09CF513A55',
+                'guidePath': '/run/channelbox-core/guide.json',
+                'feedback': {'power': True, 'channel': 42, 'title': 'TV GUIDE'},
+            }, acknowledged=receiver.control_serial)
+            state3 = json.loads(player.overlay_path.read_text())
+            self.assertEqual(state3['wifi'], {})
+
+            receiver.accept_instruction({
+                'session': 's1', 'sequence': 4, 'revision': 'r4',
+                'mode': 'play', 'mediaCount': 3, 'pairingCode': '0A09CF513A55',
+                'mediaPath': '/media/show.mp4',
+                'feedback': {'power': True, 'channel': 1, 'title': 'Show'},
+            }, acknowledged=receiver.control_serial)
+            state4 = json.loads(player.overlay_path.read_text())
+            self.assertEqual(state4['wifi'], {})
+
+            wifi_file.write_text(json.dumps({'mode': 'timeout', 'localUrl': 'http://channelbox-d066.local:8778'}), encoding='utf-8')
+            receiver.update_wifi_status()
+            state5 = json.loads(player.overlay_path.read_text())
+            self.assertEqual(state5['wifi']['mode'], 'timeout')
+
+            wifi_file.write_text(json.dumps({'mode': 'usb'}), encoding='utf-8')
+            receiver.update_wifi_status()
+            state6 = json.loads(player.overlay_path.read_text())
+            self.assertEqual(state6['wifi'], {})
+
 if __name__=='__main__':unittest.main()

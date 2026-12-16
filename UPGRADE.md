@@ -1,4 +1,12 @@
-# Migrate to standalone ChannelBox 0.5.20
+# Migrate to standalone ChannelBox 0.5.22
+
+0.5.22 ships Raspberry Pi OS Trixie golden-image fixes, plug-and-play USB autoplay, 5-minute hotspot timeout protection, the empty-media HDMI pairing screen, and an in-app **Software update** installer:
+- Restores non-root ownership on `/var/lib/channelbox/state.json` and `/etc/channelbox-client/config.json` after `.firstboot` initialization in `pi/ensure-identity.sh` and `pi/install-standalone.sh`.
+- Clears Trixie Netplan/cloud-init Wi-Fi configs (`/etc/netplan/*.yaml`, `/boot/firmware/network-config`, `99-channelbox-no-network.cfg`) in `pi/prepare-image.sh` so cloned/prepared SD cards truly boot into Wi-Fi Setup Mode.
+- Hardens Pi Zero 2 W AP activation (`rfkill unblock wifi`, explicit channel `6`, `ipv6.method disabled`, `TimeoutExpired`-safe `nmcli` calls, offline `channelbox.service` start without waiting on `network-online.target`).
+- Automatically detects and plays H.264 media from plugged-in USB drives (with `/sys/block` zero-overhead idle polling, skipping or cancelling the Wi-Fi Setup Hotspot when offline USB media is attached, and booting back to Setup Hotspot when rebooted without USB media), and pauses the Setup Hotspot after 5 minutes to prevent overheating.
+- Adds a **Software update** check & one-click installer in the **Device** settings tab (`POST /api/update/check`, `POST /api/update/install`, detached `pi/update-helper.py`).
+- Displays a dedicated **READY TO PAIR · ADD MEDIA** HDMI screen (with `.local` URL, direct IP, and grouped 12-character pairing code) automatically whenever a Pi has `0` approved playable videos, and accepts spaces/hyphens when typing the pairing code.
 
 0.5.20 simplifies the TV Guide (`042`) **WORLD NEWS** panel to a clean, full-height rotating-headline card without the bottom scrolling ticker or `"BBC HEADLINES"` subtitle.
 
@@ -109,7 +117,7 @@ bash ~/channelbox-standalone/pi/install-standalone.sh
 ```
 
 From Windows Command Prompt, run `ChannelBox.cmd` to start or refresh the PC preview. Confirm
-both app and display show 0.5.20. Native decode speed and SMB seek latency still
+both app and display show 0.5.22. Native decode speed and SMB seek latency still
 depend on the file, decoder and network; the patch does not transcode media.
 
 This release **requires a Pi update**. The old PC-server updater is replaced by
@@ -183,7 +191,7 @@ private. It checks the bundle and module imports before stopping services.
 
 ## Verify and retire Docker
 
-Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.20**. Check a
+Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.22**. Check a
 video, guide 042, channel surfing, power/buttons/IR, and USB or SD folders.
 USB/SD playback should work with the PC shut down. SMB playback still needs its
 file server. The first boot creates a fresh lineup using H.264 files.

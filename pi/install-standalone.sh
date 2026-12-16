@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cb_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-for cb_required in app/package.json app/src/server.mjs app/scripts/configure-device.mjs app/scripts/make-demo.mjs pi/agent.py pi/guide_stream.py pi/infrared.py pi/channelbox-overlay.lua app/device/channelbox-guide.lua pi/media-helper.py pi/smb-helper.py pi/prepare-ir.sh pi/wifi-setup.py pi/ensure-identity.sh pi/prepare-image.sh; do
+for cb_required in app/package.json app/src/server.mjs app/scripts/configure-device.mjs app/scripts/make-demo.mjs pi/agent.py pi/guide_stream.py pi/infrared.py pi/channelbox-overlay.lua app/device/channelbox-guide.lua pi/media-helper.py pi/smb-helper.py pi/prepare-ir.sh pi/wifi-setup.py pi/ensure-identity.sh pi/prepare-image.sh pi/update-helper.py; do
   [[ -s "$cb_root/$cb_required" ]] || { echo "Incomplete installation bundle: missing $cb_required. Copy and extract the current channelbox-standalone.tar.gz, then retry. Existing services were not stopped."; exit 1; }
 done
-[[ "$(id -u)" != 0 ]] || { echo 'Run as your normal Pi user; the installer uses sudo.'; exit 1; }
+if [[ "$(id -u)" == 0 ]]; then
+  [[ -n "${CHANNELBOX_SERVICE_USER:-}" && "$CHANNELBOX_SERVICE_USER" != root ]] || { echo 'Run as your normal Pi user; the installer uses sudo.'; exit 1; }
+  cb_user="$CHANNELBOX_SERVICE_USER"
+  cb_group="$(id -gn "$cb_user")"
+  cb_user_home="$(getent passwd "$cb_user" | cut -d: -f6)"
+else
+  cb_user="$(id -un)"; cb_group="$(id -gn)"; cb_user_home="$HOME"
+  sudo -v
+fi
 [[ "$(uname -m)" == aarch64 ]] || { echo 'Use Raspberry Pi OS Lite 64-bit.'; exit 1; }
-cb_user="$(id -un)"; cb_group="$(id -gn)"; cb_user_home="$HOME"
-sudo -v
 cb_pkgs=(mpv ffmpeg python3 python3-gpiozero python3-lgpio curl ca-certificates xz-utils unzip avahi-daemon alsa-utils libgl1-mesa-dri libegl-mesa0 libgbm1 libgles2 exfatprogs ntfs-3g cifs-utils ir-keytable fonts-dejavu-core)
 cb_missing=()
 for cb_pkg in "${cb_pkgs[@]}"; do
@@ -87,6 +93,7 @@ for cb_group_name in video render audio input tty gpio; do
   if getent group "$cb_group_name" >/dev/null; then sudo usermod -aG "$cb_group_name" "$cb_user"; fi
 done
 mkdir -p "$cb_user_home/Media"
+sudo chown "$cb_user:$cb_group" "$cb_user_home/Media"
 sudo systemctl stop channelbox-client.service 2>/dev/null || true
 sudo systemctl stop channelbox.service 2>/dev/null || true
 sudo install -d -m 0755 /opt/channelbox/app /opt/channelbox/pi /opt/channelbox-client
@@ -97,7 +104,7 @@ sudo chown -R root:root /opt/channelbox
 # must remain readable by the service user after ownership changes to root.
 sudo find /opt/channelbox -type d -exec chmod 0755 {} +
 sudo find /opt/channelbox -type f -exec chmod 0644 {} +
-sudo chmod 0755 /opt/channelbox/pi/media-helper.py /opt/channelbox/pi/smb-helper.py /opt/channelbox/pi/wifi-setup.py /opt/channelbox/pi/ensure-identity.sh /opt/channelbox/pi/prepare-image.sh
+sudo chmod 0755 /opt/channelbox/pi/media-helper.py /opt/channelbox/pi/smb-helper.py /opt/channelbox/pi/wifi-setup.py /opt/channelbox/pi/ensure-identity.sh /opt/channelbox/pi/prepare-image.sh /opt/channelbox/pi/update-helper.py
 sudo install -m 0755 "$cb_root/pi/prepare-ir.sh" /opt/channelbox-client/prepare-ir.sh
 cb_decoder=''; cb_hwdec='auto-safe'
 cb_hwdec_help="$(mpv --hwdec=help 2>/dev/null || true)"
@@ -110,15 +117,15 @@ elif mpv --vd=help 2>/dev/null | python3 -c 'import sys;sys.exit(0 if "h264_v4l2
 fi
 sudo /opt/channelbox/pi/ensure-identity.sh
 "$cb_node" /opt/channelbox/app/scripts/configure-device.mjs /var/lib/channelbox /etc/channelbox-client/config.json "$cb_decoder" "$cb_hwdec" "$cb_fresh_config"
-printf '%s ALL=(root) NOPASSWD: /opt/channelbox/pi/media-helper.py, /opt/channelbox/pi/smb-helper.py\n' "$cb_user" > "$cb_temp/sudoers"
+sudo chown -R "$cb_user:$cb_group" /var/lib/channelbox /etc/channelbox-client
+printf '%s ALL=(root) NOPASSWD: /opt/channelbox/pi/media-helper.py, /opt/channelbox/pi/smb-helper.py, /opt/channelbox/pi/update-helper.py\n' "$cb_user" > "$cb_temp/sudoers"
 sudo visudo -cf "$cb_temp/sudoers"
 sudo install -m 0440 "$cb_temp/sudoers" /etc/sudoers.d/channelbox-media
 sudo /opt/channelbox/pi/media-helper.py
 sudo tee /etc/systemd/system/channelbox.service >/dev/null <<EOF
 [Unit]
 Description=ChannelBox standalone library, schedule and phone interface
-Wants=network-online.target
-After=network-online.target
+After=network.target channelbox-identity.service
 [Service]
 User=$cb_user
 Group=$cb_group
@@ -163,6 +170,7 @@ Wants=NetworkManager.service avahi-daemon.service
 After=NetworkManager.service channelbox-identity.service
 [Service]
 Type=simple
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=PYTHONUNBUFFERED=1
 ExecStart=/usr/bin/python3 /opt/channelbox/pi/wifi-setup.py
 Restart=always
@@ -295,13 +303,14 @@ sudo systemctl disable --now bluetooth.service 2>/dev/null || true
 sudo /usr/sbin/iw dev wlan0 set power_save off 2>/dev/null || true
 sudo systemctl daemon-reload
 sudo systemctl enable --now avahi-daemon channelbox-identity.service channelbox-wifi-setup.service channelbox.service channelbox-client.service
+sudo systemctl restart channelbox-wifi-setup.service 2>/dev/null || true
 python3 - <<'PY'
 import json,time,urllib.request
 for attempt in range(30):
     try:
         with urllib.request.urlopen('http://127.0.0.1:8779/api/health',timeout=2) as response:
             state=json.load(response)
-        if state.get('mode')=='standalone-pi' and state.get('version')=='0.5.20':break
+        if state.get('mode')=='standalone-pi' and state.get('version')=='0.5.22':break
     except OSError:pass
     time.sleep(1)
 else:raise SystemExit('The local app did not start. Check journalctl -u channelbox -u channelbox-client.')

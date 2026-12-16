@@ -14,7 +14,9 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 import uuid
 
 STATUS_PATH = Path('/run/channelbox-wifi/status.json')
@@ -24,10 +26,13 @@ AP_CON_NAME = 'channelbox-setup'
 AP_IP = '10.42.0.1'
 WIFI_CON_NAME = 'channelbox-wifi'
 APP_PORT = 8778
+HEALTH_URL = 'http://127.0.0.1:8779/api/health'
 STARTUP_SAVED_WAIT = 25.0
 STARTUP_FRESH_WAIT = 8.0
+USB_SCAN_GRACE = 20.0
 DISCONNECT_GRACE = 45.0
 CONNECT_WAIT = 25.0
+AP_TIMEOUT = 300.0
 
 CAPTIVE_PATHS = frozenset({
     '/hotspot-detect.html',
@@ -285,11 +290,13 @@ class WifiSetupManager:
         captive_conf=CAPTIVE_CONF_PATH,
         profile_path=WIFI_PROFILE_PATH,
         runner=None,
+        health_url=HEALTH_URL,
     ):
         self.status_path = Path(status_path)
         self.captive_conf = Path(captive_conf)
         self.profile_path = Path(profile_path)
         self.runner = runner or subprocess.run
+        self.health_url = health_url
         self.lock = threading.RLock()
         self.stopping = threading.Event()
         self.networks = []
@@ -299,12 +306,26 @@ class WifiSetupManager:
         self.error = ''
         self.target_ssid = ''
         self.from_setup = False
+        self.connecting_since = 0.0
+        self.ap_started_at = 0.0
         self.connected_at = 0.0
         self.disconnected_since = None
         self.status = {}
 
     def run_cmd(self, args, check=False, timeout=15):
-        return self.runner(args, capture_output=True, text=True, check=check, timeout=timeout)
+        try:
+            return self.runner(args, capture_output=True, text=True, check=check, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            log(f'Command timed out after {timeout}s: {" ".join(str(a) for a in args)}')
+            if check:
+                raise
+            out = exc.stdout.decode('utf-8', 'replace') if isinstance(exc.stdout, bytes) else (exc.stdout or '')
+            err = exc.stderr.decode('utf-8', 'replace') if isinstance(exc.stderr, bytes) else (exc.stderr or 'timeout')
+            return subprocess.CompletedProcess(args, 124, out, err)
+        except FileNotFoundError as exc:
+            if check:
+                raise
+            return subprocess.CompletedProcess(args, 127, '', str(exc))
 
     def hostname(self):
         return current_hostname()
@@ -463,6 +484,7 @@ class WifiSetupManager:
                     return
                 raw = self.rfile.read(length) if length else b''
                 if path == '/rescan':
+                    manager.ap_started_at = time.monotonic()
                     threading.Thread(target=manager.refresh_ap_scan, daemon=True).start()
                     self.redirect_portal()
                     return
@@ -526,6 +548,11 @@ class WifiSetupManager:
             ap_ssid = ap_ssid_for_hostname(self.hostname())
             self.captive_conf.parent.mkdir(parents=True, exist_ok=True)
             self.captive_conf.write_text(f'address=/#/{AP_IP}\n', encoding='utf-8')
+            try:
+                self.run_cmd(['rfkill', 'unblock', 'wifi'], timeout=5)
+            except FileNotFoundError:
+                pass
+            self.run_cmd(['nmcli', 'radio', 'wifi', 'on'], timeout=8)
             self.run_cmd(['nmcli', 'device', 'disconnect', 'wlan0'], timeout=10)
             res = self.run_cmd([
                 'nmcli', 'connection', 'add',
@@ -536,8 +563,10 @@ class WifiSetupManager:
                 'ssid', ap_ssid,
                 '802-11-wireless.mode', 'ap',
                 '802-11-wireless.band', 'bg',
+                '802-11-wireless.channel', '6',
                 'ipv4.method', 'shared',
                 'ipv4.addresses', f'{AP_IP}/24',
+                'ipv6.method', 'disabled',
             ], timeout=15)
             if res.returncode != 0:
                 log(f'Could not create AP profile: {res.stderr.strip()}')
@@ -548,11 +577,51 @@ class WifiSetupManager:
                 self.run_cmd(['nmcli', 'connection', 'delete', AP_CON_NAME], timeout=10)
                 return False
             self.mode = 'ap'
+            self.ap_started_at = time.monotonic()
             self.disconnected_since = None
             self.write_status()
             self.start_http()
             log(f'Setup hotspot active: SSID={ap_ssid} IP={AP_IP}')
             return True
+
+    def usb_media_status(self):
+        if not self.health_url:
+            return (False, False)
+        try:
+            with urllib.request.urlopen(self.health_url, timeout=1.5) as resp:
+                data = json.loads(resp.read().decode('utf-8'))
+            if isinstance(data, dict):
+                return (bool(data.get('usbMediaReady')), bool(data.get('usbScanning')))
+        except (OSError, ValueError, urllib.error.URLError):
+            pass
+        return (False, False)
+
+    def enter_usb_mode(self, reason):
+        with self.lock:
+            if self.mode == 'usb':
+                return
+            if self.mode == 'ap':
+                self.stop_ap()
+            if not self.has_saved_wifi():
+                self.run_cmd(['nmcli', 'radio', 'wifi', 'off'], timeout=8)
+            self.mode = 'usb'
+            self.error = ''
+            self.disconnected_since = None
+            self.ap_started_at = 0.0
+            self.write_status()
+            log(reason)
+
+    def enter_timeout_mode(self):
+        with self.lock:
+            self.stop_ap()
+            if not self.has_saved_wifi():
+                self.run_cmd(['nmcli', 'radio', 'wifi', 'off'], timeout=8)
+            self.mode = 'timeout'
+            self.error = ''
+            self.disconnected_since = None
+            self.ap_started_at = 0.0
+            self.write_status()
+            log('Wi-Fi Setup Hotspot timed out after 5 minutes; stopped hotspot to stay cool.')
 
     def refresh_ap_scan(self):
         with self.lock:
@@ -562,11 +631,20 @@ class WifiSetupManager:
 
     def _connect_worker(self, ssid, password):
         time.sleep(1.5)
-        self.connect_to_wifi(ssid, password)
+        try:
+            self.connect_to_wifi(ssid, password)
+        except Exception as exc:
+            log(f'Unexpected error joining "{ssid}": {exc}')
+            with self.lock:
+                if self.mode == 'connecting':
+                    self.mode = 'waiting'
+                    self.disconnected_since = time.monotonic() - DISCONNECT_GRACE
+                    self.write_status()
 
     def connect_to_wifi(self, ssid, password):
         with self.lock:
             self.mode = 'connecting'
+            self.connecting_since = time.monotonic()
             self.target_ssid = ssid
             self.error = ''
             self.write_status()
@@ -583,15 +661,17 @@ class WifiSetupManager:
                 self.start_ap(rescan=False)
                 return False
 
-            self.run_cmd(['nmcli', 'connection', 'reload'], timeout=10)
-            up = self.run_cmd(['nmcli', 'connection', 'up', WIFI_CON_NAME], timeout=25)
+            self.run_cmd(['nmcli', 'connection', 'reload'], timeout=25)
+            ip = self.interface_ipv4('wlan0')
+            up = None
+            if not ip:
+                up = self.run_cmd(['nmcli', 'connection', 'up', WIFI_CON_NAME], timeout=30)
             deadline = time.monotonic() + CONNECT_WAIT
-            ip = None
-            while time.monotonic() < deadline and not self.stopping.is_set():
+            while not ip and time.monotonic() < deadline and not self.stopping.is_set():
                 ip = self.interface_ipv4('wlan0')
                 if ip:
                     break
-                if up.returncode != 0 and time.monotonic() > deadline - (CONNECT_WAIT - 6):
+                if up is not None and up.returncode not in (0, 124) and time.monotonic() > deadline - (CONNECT_WAIT - 6):
                     break
                 time.sleep(1)
 
@@ -620,14 +700,49 @@ class WifiSetupManager:
             return False
 
     def step(self, startup=False):
-        if self.mode in ('ap', 'connecting'):
+        if self.mode == 'connecting':
+            if (time.monotonic() - self.connecting_since) <= (CONNECT_WAIT + 40):
+                return
+            with self.lock:
+                if self.mode == 'connecting':
+                    self.mode = 'waiting'
+                    self.disconnected_since = time.monotonic() - DISCONNECT_GRACE
+        if not startup and self.mode in ('ap', 'timeout', 'waiting', 'starting'):
+            usb_ready, _ = self.usb_media_status()
+            if usb_ready:
+                self.enter_usb_mode('USB media detected; cancelled Wi-Fi Setup Hotspot.')
+                return
+        if self.mode == 'ap':
             eth_ip = self.interface_ipv4('eth0')
-            if self.mode == 'ap' and eth_ip:
+            if eth_ip:
                 with self.lock:
                     self.stop_ap()
                     self.mode = 'connected'
+                    self.ap_started_at = 0.0
                     self.connected_at = time.time()
                     self.write_status(ssid='Ethernet', ip=eth_ip, ipUrl=f'http://{eth_ip}:{APP_PORT}')
+                return
+            if self.ap_started_at > 0 and (time.monotonic() - self.ap_started_at) >= AP_TIMEOUT:
+                self.enter_timeout_mode()
+            return
+        if self.mode == 'timeout':
+            eth_ip = self.interface_ipv4('eth0')
+            if eth_ip:
+                with self.lock:
+                    self.mode = 'connected'
+                    self.connected_at = time.time()
+                    self.write_status(ssid='Ethernet', ip=eth_ip, ipUrl=f'http://{eth_ip}:{APP_PORT}')
+            return
+        if self.mode == 'usb':
+            conn = self.active_connection()
+            if conn:
+                ssid, ip = conn
+                with self.lock:
+                    self.disconnected_since = None
+                    self.mode = 'connected'
+                    self.error = ''
+                    self.connected_at = time.time()
+                    self.write_status(ssid=ssid, ip=ip, ipUrl=f'http://{ip}:{APP_PORT}')
             return
 
         conn = self.active_connection()
@@ -663,9 +778,31 @@ class WifiSetupManager:
             self.step(startup=True)
             if self.mode == 'connected':
                 break
+            usb_ready, _ = self.usb_media_status()
+            if usb_ready:
+                self.enter_usb_mode('USB media ready at boot; skipping Wi-Fi Setup Hotspot.')
+                break
             self.stopping.wait(1.0)
-        if self.mode != 'connected' and not self.stopping.is_set():
-            self.start_ap(rescan=True)
+        if self.mode not in ('connected', 'usb') and not self.stopping.is_set():
+            usb_ready, usb_scanning = self.usb_media_status()
+            if usb_ready:
+                self.enter_usb_mode('USB media ready at boot; skipping Wi-Fi Setup Hotspot.')
+            elif usb_scanning:
+                scan_deadline = time.monotonic() + USB_SCAN_GRACE
+                while time.monotonic() < scan_deadline and not self.stopping.is_set():
+                    self.step(startup=True)
+                    if self.mode == 'connected':
+                        break
+                    usb_ready, usb_scanning = self.usb_media_status()
+                    if usb_ready:
+                        self.enter_usb_mode('USB media ready at boot; skipping Wi-Fi Setup Hotspot.')
+                        break
+                    if not usb_scanning:
+                        break
+                    self.stopping.wait(1.0)
+        if self.mode not in ('connected', 'usb') and not self.stopping.is_set():
+            if not self.start_ap(rescan=True):
+                self.disconnected_since = time.monotonic() - (DISCONNECT_GRACE - 15.0)
         try:
             while not self.stopping.is_set():
                 self.stopping.wait(10.0 if self.mode == 'connected' else 2.0)

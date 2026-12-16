@@ -5,9 +5,21 @@ set -euo pipefail
 
 systemctl stop channelbox-wifi-setup.service channelbox-client.service channelbox.service 2>/dev/null || true
 
-# Clear saved Wi-Fi credentials so the cloned Pi opens Setup Hotspot on first boot.
+# Clear saved Wi-Fi credentials (NetworkManager, Netplan, and Raspberry Pi OS Trixie cloud-init)
+# so the cloned Pi opens Setup Hotspot on first boot.
 rm -f /etc/NetworkManager/system-connections/*.nmconnection 2>/dev/null || true
+rm -f /run/NetworkManager/system-connections/*wlan*.nmconnection 2>/dev/null || true
 rm -f /etc/NetworkManager/dnsmasq-shared.d/channelbox-captive.conf 2>/dev/null || true
+for netplan_file in /etc/netplan/*.yaml; do
+  [[ -f "$netplan_file" ]] || continue
+  if grep -q 'wifis:' "$netplan_file" 2>/dev/null; then
+    rm -f "$netplan_file"
+  fi
+done
+rm -f /boot/firmware/network-config /boot/network-config 2>/dev/null || true
+if [[ -d /etc/cloud/cloud.cfg.d ]]; then
+  printf 'network: {config: disabled}\n' > /etc/cloud/cloud.cfg.d/99-channelbox-no-network.cfg
+fi
 
 # Remove device-specific pairing codes, catalog, schedules, and SMB vault secrets.
 rm -rf /var/lib/channelbox/* /var/lib/channelbox-backup/* 2>/dev/null || true
