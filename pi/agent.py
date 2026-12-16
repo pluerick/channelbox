@@ -30,7 +30,7 @@ try:
 except ImportError:
     GuideStreamServer = None
 
-CLIENT_VERSION = '0.5.24'
+CLIENT_VERSION = '0.5.25'
 WIFI_STATUS_PATH = Path('/run/channelbox-wifi/status.json')
 
 def log(message):
@@ -206,6 +206,7 @@ class TuningDisplay:
         self.feedback = {'power': False, 'channel': 1, 'title': 'Loading...'}
         self.channels = {}
         self.generation = 0
+        self.dial_generation = 0
         self.loading = False
         self.splash = ''
         self.wifi = {}
@@ -257,6 +258,9 @@ class TuningDisplay:
                 return
             if changed or next_splash != self.splash:
                 self.generation += 1
+                self.dial_generation += 1
+            elif loading and not self.loading:
+                self.dial_generation += 1
             self.feedback = feedback
             self.loading = loading
             self.splash = next_splash
@@ -341,7 +345,7 @@ class Agent:
         self.in_guide = False
         self._guide_mode = None
         self.rapid_flip = False
-        self._last_overlay_state = (0, False, '')
+        self._last_overlay_state = (0, 0, False, '')
         self._loading_active = False
         self.wake_playback = threading.Event()
         self._decoder_cache = (None, None, '? / ?')
@@ -405,8 +409,9 @@ class Agent:
         local_url = str(data.get('localUrl') or '')
         ip_url = str(data.get('ipUrl') or '')
         network_hint = ' · '.join(part for part in (local_url or default_local_url, ip_url) if part)
+        playing_media = self.desired_mode == 'play' and (self.media_count or 0) > 0
         overlay = {}
-        if mode in ('ap', 'connecting'):
+        if mode == 'connecting' or (mode == 'ap' and not playing_media):
             overlay = {
                 'mode': mode,
                 'apSsid': str(data.get('apSsid') or 'ChannelBox-Setup'),
@@ -417,7 +422,7 @@ class Agent:
             }
         elif mode == 'connected':
             connected_at = float(data.get('connectedAt') or 0)
-            if data.get('fromSetup') and connected_at > self.wifi_dismissed_at and (time.time() - connected_at) < 60:
+            if not playing_media and data.get('fromSetup') and connected_at > self.wifi_dismissed_at and (time.time() - connected_at) < 60:
                 overlay = {
                     'mode': 'connected',
                     'ssid': str(data.get('ssid') or 'Wi-Fi'),
@@ -425,7 +430,7 @@ class Agent:
                     'localUrl': local_url or default_local_url,
                     'pairingCode': self.pairing_code,
                 }
-        elif mode == 'timeout':
+        elif mode == 'timeout' and not playing_media:
             overlay = {'mode': 'timeout'}
         if not overlay and mode != 'usb' and self.media_count == 0 and self.desired_mode != 'guide' and self.pairing_code:
             overlay = {
@@ -551,13 +556,14 @@ class Agent:
                 self.guide_stream.deactivate()
             self.in_guide = False
             self._guide_mode = None
-            self._last_overlay_state = (-1, False, '')
+            self._last_overlay_state = (-1, -1, False, '')
             self._loading_active = False
             self.player_generation += 1
         with self.display.lock:
-            overlay_state = (self.display.generation, self.display.loading, self.display.splash)
+            overlay_state = (self.display.generation, self.display.dial_generation, self.display.loading, self.display.splash)
         if overlay_state != self._last_overlay_state:
-            if overlay_state[1]:
+            dial_changed = overlay_state[1:] != self._last_overlay_state[1:]
+            if dial_changed and overlay_state[2]:
                 self._clear_guide(stop_stream=True)
                 if self._loading_active:
                     self.player.command(['stop'])
@@ -585,7 +591,7 @@ class Agent:
                 self.player.command(['stop'])
                 self.player.command(['script-message','channelbox-overlay-refresh'])
                 with self.display.lock:
-                    self._last_overlay_state = (self.display.generation, self.display.loading, self.display.splash)
+                    self._last_overlay_state = (self.display.generation, self.display.dial_generation, self.display.loading, self.display.splash)
                 self.rapid_flip = False
                 self._loading_active = True
                 options = f"start={max(0,float(desired.get('position',0))):.3f}"
@@ -663,7 +669,8 @@ class Agent:
                     self.player.command(['seek',target,'absolute+keyframes'])
                 seeking = optional_property(self.player, 'seeking', False)
                 core_idle = optional_property(self.player, 'core-idle', False)
-                if not seeking and not core_idle:
+                vo_configured = optional_property(self.player, 'vo-configured')
+                if not seeking and not core_idle and vo_configured is not False:
                     self._loading_active = False
                     self.playing_revision = desired['revision']
                     with self.selection_lock:
@@ -671,13 +678,14 @@ class Agent:
                             self.display.update(self.desired['feedback'], False)
                             self.player.command(['script-message', 'channelbox-overlay-refresh'])
                             with self.display.lock:
-                                self._last_overlay_state = (self.display.generation, self.display.loading, self.display.splash)
+                                self._last_overlay_state = (self.display.generation, self.display.dial_generation, self.display.loading, self.display.splash)
         if 'feedback' not in desired and desired.get('overlayRevision') != self.overlay_revision:
             if desired.get('overlay'): self.player.command(['show-text', desired['overlay'], 2500])
             self.overlay_revision = desired.get('overlayRevision')
         if desired['mode'] == 'play' and time.monotonic() - self.loaded_at > 12 and time.monotonic() >= self.next_health_check:
             self.next_health_check = time.monotonic() + 1
             if optional_property(self.player, 'idle-active', False): raise RuntimeError('Playback ended unexpectedly; reconnecting.')
+            if optional_property(self.player, 'vo-configured') is False: raise RuntimeError('Video output did not configure; restarting the player.')
             position = optional_property(self.player, 'time-pos')
             if isinstance(position, (int, float)):
                 if self.last_position is None or abs(position - self.last_position) > .05:

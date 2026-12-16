@@ -306,7 +306,7 @@ class ReceiverTests(unittest.TestCase):
                 self.assertTrue(any(c[0]=='seek' and c[2]=='absolute+keyframes' for c in commands))
     def test_health_queries_are_limited_to_once_per_second_while_controls_can_keep_polling(self):
         commands=[]
-        player=SimpleNamespace(ensure=lambda:False,command=lambda value:(commands.append(value) or (2 if value[-1]=='time-pos' else False)))
+        player=SimpleNamespace(ensure=lambda:False,command=lambda value:(commands.append(value) or (2 if value[-1]=='time-pos' else (True if value[-1]=='vo-configured' else False))))
         with patch.object(agent,'local_hosts',return_value={'pi.local'}):
             receiver=agent.Agent({'server':'http://127.0.0.1:8779','token':'x'},player)
         receiver.revision=receiver.playing_revision='one';receiver.loaded_at=0
@@ -684,6 +684,11 @@ class ReceiverTests(unittest.TestCase):
             state4 = json.loads(player.overlay_path.read_text())
             self.assertEqual(state4['wifi'], {})
 
+            receiver.accept_instruction({
+                'session': 's1', 'sequence': 5, 'revision': 'r5',
+                'mode': 'empty', 'mediaCount': 0, 'pairingCode': '0A09CF513A55',
+                'feedback': {'power': True, 'channel': 1, 'title': 'Add media'},
+            }, acknowledged=receiver.control_serial)
             wifi_file.write_text(json.dumps({'mode': 'timeout', 'localUrl': 'http://channelbox-d066.local:8778'}), encoding='utf-8')
             receiver.update_wifi_status()
             state5 = json.loads(player.overlay_path.read_text())
@@ -693,5 +698,97 @@ class ReceiverTests(unittest.TestCase):
             receiver.update_wifi_status()
             state6 = json.loads(player.overlay_path.read_text())
             self.assertEqual(state6['wifi'], {})
+
+    def test_wifi_status_refresh_during_load_does_not_stop_inflight_loadfile(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            player = SimpleNamespace(overlay_path=tmp / 'display.json', ensure=lambda: False, command=Mock())
+            with patch.object(agent, 'local_hosts', return_value={'pi.local'}):
+                receiver = agent.Agent({'server': 'http://127.0.0.1:8779', 'token': 'x'}, player, guide_stream=False)
+            desired = {
+                'revision': 'r1', 'playId': 'p1', 'mode': 'play', 'mediaCount': 1,
+                'mediaPath': '/media/show.mp4', 'position': 5,
+                'feedback': {'power': True, 'channel': 1, 'title': 'Show'},
+            }
+            receiver.accept_instruction(desired)
+            receiver.selection_changed_at -= 1
+            def side_effect(cmd):
+                if cmd == ['get_property', 'path']:
+                    return None
+                return None
+            player.command.side_effect = side_effect
+            receiver.apply(desired)
+            self.assertTrue(receiver._loading_active)
+            stop_count = player.command.call_args_list.count(unittest.mock.call(['stop']))
+
+            self.assertTrue(receiver.display.set_wifi({}, 'http://192.168.0.153:8778'))
+            receiver.apply(desired)
+            self.assertEqual(player.command.call_args_list.count(unittest.mock.call(['stop'])), stop_count)
+            self.assertIn(unittest.mock.call(['script-message', 'channelbox-overlay-refresh']), player.command.call_args_list)
+            self.assertTrue(receiver._loading_active)
+
+    def test_wifi_backdrop_is_suppressed_while_video_is_playing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            wifi_file = tmp / 'wifi.json'
+            player = SimpleNamespace(overlay_path=tmp / 'display.json', ensure=lambda: False, command=lambda cmd: None)
+            with patch.object(agent, 'local_hosts', return_value={'channelbox-d066.local'}):
+                receiver = agent.Agent({'server': 'http://127.0.0.1:8779', 'token': 'x'}, player, guide_stream=False, wifi_status_path=wifi_file)
+            receiver.accept_instruction({
+                'session': 's1', 'sequence': 1, 'revision': 'r1',
+                'mode': 'play', 'mediaCount': 5, 'pairingCode': '0A09CF513A55',
+                'mediaPath': '/media/movie.mp4',
+                'feedback': {'power': True, 'channel': 1, 'title': 'Movie'},
+            })
+            for payload in (
+                {'mode': 'ap', 'apSsid': 'ChannelBox-D066'},
+                {'mode': 'timeout'},
+                {'mode': 'connected', 'ssid': 'HomeNet', 'fromSetup': True, 'connectedAt': agent.time.time()},
+            ):
+                wifi_file.write_text(json.dumps(payload), encoding='utf-8')
+                receiver.update_wifi_status()
+                self.assertEqual(receiver.display.wifi, {}, payload)
+
+    def test_loading_waits_for_vo_configured_and_health_check_restarts_audio_only_playback(self):
+        class Player:
+            def __init__(self, overlay_path):
+                self.overlay_path = overlay_path
+                self.vo_configured = False
+                self.commands = []
+            def ensure(self): return False
+            def command(self, cmd):
+                self.commands.append(cmd)
+                if cmd == ['get_property', 'path']: return '/media/movie.mp4'
+                if cmd == ['get_property', 'time-pos']: return 5.0
+                if cmd == ['get_property', 'seeking']: return False
+                if cmd == ['get_property', 'core-idle']: return False
+                if cmd == ['get_property', 'vo-configured']: return self.vo_configured
+                if cmd == ['get_property', 'idle-active']: return False
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            player = Player(tmp / 'display.json')
+            with patch.object(agent, 'local_hosts', return_value={'pi.local'}):
+                receiver = agent.Agent({'server': 'http://127.0.0.1:8779', 'token': 'x'}, player, guide_stream=False)
+            desired = {
+                'revision': 'r1', 'playId': 'p1', 'mode': 'play', 'mediaCount': 1,
+                'mediaPath': '/media/movie.mp4', 'position': 5,
+                'feedback': {'power': True, 'channel': 1, 'title': 'Movie'},
+            }
+            receiver.accept_instruction(desired)
+            receiver.selection_changed_at -= 1
+            receiver.apply(desired)
+            self.assertIsNone(receiver.playing_revision)
+            self.assertTrue(json.loads(player.overlay_path.read_text())['loading'])
+
+            receiver.loaded_at = agent.time.monotonic() - 15
+            receiver.next_health_check = 0
+            with self.assertRaisesRegex(RuntimeError, 'Video output did not configure'):
+                receiver.apply(desired)
+
+            player.vo_configured = True
+            receiver.loaded_at = agent.time.monotonic()
+            receiver.apply(desired)
+            self.assertEqual(receiver.playing_revision, 'r1')
+            self.assertFalse(json.loads(player.overlay_path.read_text())['loading'])
 
 if __name__=='__main__':unittest.main()

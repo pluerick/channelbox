@@ -15,6 +15,7 @@ local loading = false
 local splash = ''
 local deadline = 0
 local visible = false
+local was_backdrop = false
 local previous_data = nil
 local repaint = true
 local saved_mute = nil
@@ -178,10 +179,16 @@ local function render()
     end
     local now = mp.get_time()
     local wifi_active = state and type(state.wifi) == 'table' and state.wifi.mode and state.wifi.mode ~= ''
+    local is_backdrop = (wifi_active and true or false) or (loading and true or false)
     local show = wifi_active or (state and state.power and (loading or now < deadline))
     if show then
         local data = wifi_active and render_wifi_screen(state.wifi, now)
             or ((loading and splash ~= '') and render_splash(state, now) or ((loading and blackout or '') .. state.ass))
+        if visible and was_backdrop and not is_backdrop then
+            overlay:remove()
+            previous_data = nil
+            repaint = true
+        end
         if repaint or not visible or data ~= previous_data or (now - last_push) >= 0.5 then
             overlay.data = data
             overlay:update()
@@ -189,9 +196,12 @@ local function render()
             last_push = now
         end
         visible = true
+        was_backdrop = is_backdrop
     elseif visible then
         overlay:remove()
         visible = false
+        previous_data = nil
+        was_backdrop = false
     end
     repaint = false
 end
