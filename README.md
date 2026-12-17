@@ -1,5 +1,12 @@
 # ChannelBox standalone — 0.5.25
 
+## Hardware and soldering
+
+- [Photo pinout and soldering diagram](docs/wiring.md): the Pi mounted in the
+  enclosure, physical pin numbers, separate grounds, and IR receiver legs.
+- [3D-printable enclosure and editable CAD](hardware/enclosure/README.md):
+  revision E, with improved SD-card access and 10% taller Pi mounting posts.
+
 ## Install on a new Raspberry Pi (one command)
 
 1. Flash **Raspberry Pi OS Lite (64-bit)** with Raspberry Pi Imager. In OS

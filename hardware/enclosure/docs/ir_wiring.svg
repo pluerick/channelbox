@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="790" viewBox="0 0 1200 790">
+<rect width="1200" height="790" fill="#f3f1e8"/>
+<style>text{font-family:Segoe UI,Arial,sans-serif;fill:#253632;font-size:20px}.title{font-size:32px;font-weight:700}.head{font-size:23px;font-weight:700}.small{font-size:17px}.wire{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}</style>
+<text x="55" y="60" class="title">CHANNELBOX ZERO 2 W / IR WIRING</text>
+<text x="55" y="100">TSOP4838, bare three-pin receiver / 3.3 V supply / BCM GPIO23</text>
+<text x="100" y="165" class="head">RECEIVER FRONT</text><text x="100" y="195" class="small">Lens faces you, leads downward</text>
+<rect x="185" y="230" width="130" height="155" rx="16" fill="#253632"/><circle cx="250" cy="280" r="39" fill="#131d1b"/>
+<path d="M210 385V435M250 385V470M290 385V510" stroke="#8a9892" stroke-width="7" fill="none"/>
+<text x="194" y="415" fill="#f3f1e8">1</text><text x="242" y="415">2</text><text x="285" y="415">3</text>
+<rect x="705" y="220" width="420" height="330" rx="18" fill="#dce5d3" stroke="#93a58d"/>
+<text x="735" y="260" class="head">PI GPIO PADS</text><text x="735" y="292" class="small">Selected connections, not physical layout</text>
+<path d="M210 435H400V345H705" class="wire" stroke="#bd8b31"/>
+<path d="M250 470H450V425H705" class="wire" stroke="#52665f"/>
+<path d="M290 510H705" class="wire" stroke="#bb5848"/>
+<text x="735" y="351">Pad 16 / GPIO23 / OUT</text><text x="735" y="431">Pad 6 / GND</text><text x="735" y="516">Pad 1 / 3.3 V / VS</text>
+<text x="95" y="575" class="head">RECEIVER PIN 1 = OUT / PIN 2 = GND / PIN 3 = VS</text>
+<text x="55" y="625">Add a 100 nF capacitor between receiver pins 3 and 2, close to the sensor.</text>
+<text x="55" y="660">Existing switches: GPIO17 / pad 11; GPIO22 / pad 15; GPIO27 / pad 13; common ground.</text>
+<text x="55" y="707" class="small">Disconnect power before soldering. Use the correct numbered pads; a header is optional. Insulate every lead.</text>
+<text x="55" y="738" class="small">Other receiver models can use a different pinout. Confirm the TSOP4838 datasheet and part marking.</text>
+</svg>

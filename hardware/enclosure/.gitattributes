@@ -1,0 +1,5 @@
+# Generated CAD artifacts: preserve exact bytes and omit generated text diffs.
+exports/*.stl binary
+exports/*.step binary
+exports/*.FCStd binary
+exports/*.3mf binary

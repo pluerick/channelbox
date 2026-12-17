@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="820" viewBox="0 0 1120 820">
+<rect width="1120" height="820" fill="#f3f1e8"/>
+<style>text{font-family:Segoe UI,Arial,sans-serif;fill:#253632}.title{font-size:29px;font-weight:700}.sub{font-size:16px;fill:#697668}.label{font-size:17px;font-weight:600}.small{font-size:14px}.wire{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}</style>
+<text x="55" y="58" class="title">CHANNELBOX — BUTTON WIRING</text>
+<text x="55" y="91" class="sub">Twidec PBS-110-X6C • normally open dry contacts • GPIO17 / GPIO22 / GPIO27</text>
+<rect x="710" y="115" width="355" height="470" rx="16" fill="#e2e7d5" stroke="#aebaa3"/>
+<text x="735" y="145" class="label">Raspberry Pi GPIO connections</text>
+<text x="735" y="567" class="small">Selected pins; this is NOT a physical pinout view.</text>
+<path d="M 75 170 V 520 H 710" class="wire" stroke="#566260"/>
+
+<text x="110" y="123" class="label">POWER / STANDBY</text>
+<text x="110" y="146" class="small">Red switch suggested — either wire may be ground</text>
+<path d="M 75 170 H 230" class="wire" stroke="#566260"/>
+<circle cx="75" cy="170" r="4.5" fill="#566260"/>
+<circle cx="235" cy="170" r="5" fill="#f3f1e8" stroke="#253632" stroke-width="2"/>
+<path d="M 240 167 L 292 150" class="wire" stroke="#253632"/>
+<circle cx="300" cy="170" r="5" fill="#f3f1e8" stroke="#253632" stroke-width="2"/>
+<path d="M 305 170 H 710" class="wire" stroke="#b84f3c"/>
+<circle cx="710" cy="170" r="5" fill="#b84f3c"/>
+<text x="735" y="177" class="label">GPIO17 — physical pin 11</text>
+<text x="110" y="253" class="label">CHANNEL DOWN</text>
+<text x="110" y="276" class="small">Black switch suggested — either wire may be ground</text>
+<path d="M 75 300 H 230" class="wire" stroke="#566260"/>
+<circle cx="75" cy="300" r="4.5" fill="#566260"/>
+<circle cx="235" cy="300" r="5" fill="#f3f1e8" stroke="#253632" stroke-width="2"/>
+<path d="M 240 297 L 292 280" class="wire" stroke="#253632"/>
+<circle cx="300" cy="300" r="5" fill="#f3f1e8" stroke="#253632" stroke-width="2"/>
+<path d="M 305 300 H 710" class="wire" stroke="#3c494a"/>
+<circle cx="710" cy="300" r="5" fill="#3c494a"/>
+<text x="735" y="307" class="label">GPIO22 — physical pin 15</text>
+<text x="110" y="383" class="label">CHANNEL UP</text>
+<text x="110" y="406" class="small">Green switch suggested — either wire may be ground</text>
+<path d="M 75 430 H 230" class="wire" stroke="#566260"/>
+<circle cx="75" cy="430" r="4.5" fill="#566260"/>
+<circle cx="235" cy="430" r="5" fill="#f3f1e8" stroke="#253632" stroke-width="2"/>
+<path d="M 240 427 L 292 410" class="wire" stroke="#253632"/>
+<circle cx="300" cy="430" r="5" fill="#f3f1e8" stroke="#253632" stroke-width="2"/>
+<path d="M 305 430 H 710" class="wire" stroke="#6d8241"/>
+<circle cx="710" cy="430" r="5" fill="#6d8241"/>
+<text x="735" y="437" class="label">GPIO27 — physical pin 13</text>
+<circle cx="710" cy="520" r="5" fill="#566260"/>
+<text x="735" y="527" class="label">GND — physical pin 9</text>
+<text x="110" y="555" class="small">Join all three return wires into one insulated common-ground connection.</text>
+<rect x="55" y="610" width="1010" height="150" rx="12" fill="#fffdf6" stroke="#ccd3c3"/>
+<text x="77" y="643" class="label">Existing software behaviour</text>
+<text x="77" y="671" class="small">Internal pull-ups + debounce are enabled by gpiozero. No external pull-up resistors are required.</text>
+<text x="77" y="697" class="small">TV means playback standby; the Pi stays powered and online. These switches do not switch the micro-USB supply.</text>
+<text x="77" y="723" class="small">Optional 5 V fan: + to physical pin 4, − to pin 6. Buttons connect only GPIO-to-GND; never to 5 V.</text>
+<text x="55" y="793" class="sub">Verify header orientation against Raspberry Pi’s pinout before wiring. All power disconnected during assembly.</text>
+</svg>

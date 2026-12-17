@@ -1,0 +1,33 @@
+{
+  "previous_revision": "D",
+  "new_revision": "E",
+  "standoff_before_mm": 5.6,
+  "standoff_after_mm": 6.16,
+  "increase_mm": 0.56,
+  "mounting_hole_centres_mm": [
+    [
+      15.0,
+      61.3
+    ],
+    [
+      15.0,
+      38.3
+    ],
+    [
+      73.0,
+      61.3
+    ],
+    [
+      73.0,
+      38.3
+    ]
+  ],
+  "mounting_pilot_diameter_mm": 2.2,
+  "mounting_holes_unchanged": true,
+  "port_cutouts_unchanged": true,
+  "lid_geometry_difference_mm3": 0.0,
+  "base_change_outside_post_tops_mm3": 0.0,
+  "post_top_change_mm3": 60.084246,
+  "previous_lid_reusable": true,
+  "physical_print_fit_tested": false
+}

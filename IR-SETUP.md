@@ -25,6 +25,9 @@ or RF-only controls cannot be learned by this IR receiver.
 
 ## Wiring
 
+For the annotated solder-pad photo in the enclosure's horizontal orientation,
+including the separate button grounds, use the [photo wiring guide](docs/wiring.md).
+
 Disconnect Pi power before soldering. No GPIO header is required; soldering to
 the correct unpopulated pads works. Verify the receiver's own pin numbering
 against the Vishay drawing; other 38 kHz receivers can have different pinouts.

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="850" viewBox="0 0 1500 850">
+<rect width="1500" height="850" fill="#f3f1e8"/>
+<style>text{font-family:Segoe UI,Arial,sans-serif;fill:#253632;font-size:19px}.h{font-size:30px;font-weight:bold}.s{font-size:16px}</style>
+<text x="55" y="55" class="h">REVISION E / MICROSD ACCESS</text>
+<text x="55" y="92">Dimensions in mm. PCB, screws, lid and connector positions retained from revision C.</text>
+<text x="55" y="180" class="h">LEFT SIDE / LID FITTED</text>
+<rect x="50.0" y="300.0" width="510.0" height="285.0" fill="#4d6160" stroke="#253632" stroke-width="2" />
+<rect x="50.0" y="300.0" width="510.0" height="18.0" fill="#e4e2d3" stroke="#253632" stroke-width="2" />
+<rect x="348.5" y="402.0" width="150.0" height="157.5" fill="#f3f1e8" stroke="#253632" stroke-width="2" />
+<rect x="369.49999999999994" y="424.5" width="108.0" height="135.0" fill="none" stroke="#688776" stroke-width="2" stroke-dasharray="7 4"/>
+<rect x="356.0" y="482.25" width="135.0" height="52.5" fill="none" stroke="#c95946" stroke-width="2" stroke-dasharray="5 5"/>
+<text x="55" y="635">Outside mouth: 20 x 21</text>
+<text x="55" y="667">Inner opening: 14.4 x 18</text>
+<text x="55" y="699" class="s">Dashed red: previous 7 mm-tall opening.</text>
+<text x="55" y="730" class="s">Opening bottom: 3.4 mm above the enclosure underside.</text>
+<text x="705" y="180" class="h">SECTION AT CARD HEIGHT</text>
+<polygon points="885.00,210.00 923.40,210.00 923.40,690.00 885.00,690.00" fill="#4d6160" stroke="#253632" stroke-width="1.5"/>
+<polygon points="885.00,251.60 1014.60,296.40 1053.00,296.40 1053.00,603.60 1014.60,603.60 885.00,648.40" fill="#4d6160" stroke="#253632" stroke-width="1.5"/>
+<polygon points="869.00,290.00 885.00,290.00 1014.60,334.80 1057.80,334.80 1057.80,565.20 1014.60,565.20 885.00,610.00 869.00,610.00" fill="#f3f1e8" stroke="#253632" stroke-width="1.5"/>
+<line x1="1069.0" y1="210" x2="1069.0" y2="690" stroke="#32885c" stroke-width="3" stroke-dasharray="8 5"/>
+<polygon points="1029.00,362.00 1269.00,362.00 1269.00,538.00 1029.00,538.00" fill="#d8b85d" stroke="#253632" stroke-width="1.5"/>
+<text x="1085.0" y="457" class="s">microSD</text>
+<text x="705" y="750">Frame recessed 8.1 mm / frame-to-PCB clearance 1.0 mm</text>
+<text x="705" y="782" class="s">Green dashed line: PCB edge. Gold: simplified inserted card.</text>
+<text x="55" y="824" class="s">Card and hardware are reference envelopes. Physical card grip/fit still needs a print check.</text>
+</svg>

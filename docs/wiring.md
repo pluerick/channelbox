@@ -1,0 +1,68 @@
+# Pi Zero 2 W soldering diagram
+
+This is the annotated photo of the installed ChannelBox board, with a separate
+ground pad for each button and the IR receiver. Numbers marked on the photo
+are **physical header pin numbers**. They are different from BCM GPIO numbers.
+
+![ChannelBox Pi Zero 2 W horizontal soldering diagram with separate grounds](images/pi-zero2-soldering.png)
+
+[Open the full-resolution diagram](images/pi-zero2-soldering.png).
+
+## Match the photo orientation
+
+Look into the open enclosure with the **HDMI/USB openings at the top**, the
+**GPIO solder holes along the bottom**, and the **gold pad cluster at the left**.
+The PCB underside faces you. The upper row of holes is closer to the Pi logo.
+Count holes from the left separately in each row.
+
+Disconnect the power supply before soldering. Each normally-open button has
+two interchangeable wires: one goes to its GPIO pad, the other to its ground.
+The software enables internal pull-ups.
+
+| Connection | Physical pin | BCM / function | Hole in this photo |
+| --- | ---: | --- | --- |
+| Power button signal | 11 | GPIO17 | Upper row, 6th from left |
+| Power button ground | 9 | GND | Upper row, 5th from left |
+| CH+ button signal | 13 | GPIO27 | Upper row, 7th from left |
+| CH+ button ground | 14 | GND | Lower row, 7th from left |
+| CH- button signal | 15 | GPIO22 | Upper row, 8th from left |
+| CH- button ground | 20 | GND | Lower row, 10th from left |
+| IR receiver signal | 16 | GPIO23 | Lower row, 8th from left |
+| IR receiver ground | 6 | GND | Lower row, 3rd from left |
+| IR receiver supply | 1 | 3.3 V | Upper row, 1st from left |
+
+All Pi ground pads are electrically common. This layout gives each part its
+own solder hole so multiple wires do not crowd one pad.
+
+## Bare TSOP4838 receiver legs
+
+With the **rounded sensor face pointing toward you and the three legs pointing
+down**, wire the legs as follows:
+
+| Receiver leg as you face it | Function | Pi solder hole in the photo |
+| --- | --- | --- |
+| Right (receiver pin 3) | VS / 3.3 V | Upper row, 1st from left (physical 1) |
+| Middle (receiver pin 2) | GND | Lower row, 3rd from left (physical 6) |
+| Left (receiver pin 1) | OUT / GPIO23 | Lower row, 8th from left (physical 16) |
+
+Use the receiver's part number to verify its pinout; other IR parts and module
+boards can differ. Power this receiver from **3.3 V**. Pi physical pins 2 and 4
+are 5 V and are left unused in this layout. Insulate exposed legs and leave
+wire slack so the joints are not pulled when the lid or board is moved.
+
+The installed receiver currently works without a bypass capacitor. A small
+100 nF capacitor across VS and GND, close to the receiver, can be fitted if
+supply noise causes unreliable reception. Keep its lens clear when securing
+it in the enclosure.
+
+The power button controls ChannelBox standby; the Pi stays powered and available
+over Wi-Fi. Configure remote learning in the web interface; see [IR setup](../IR-SETUP.md).
+
+## Printable enclosure
+
+The [enclosure files and editable CAD](../hardware/enclosure/README.md) include
+the enlarged SD-card access and the revision E Pi posts, raised by 10% while
+retaining the mounting-hole centres and diameters.
+
+References: [Vishay TSOP48.. pinout](https://www.vishay.com/docs/82459/tsop48.pdf)
+and [Raspberry Pi GPIO documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#gpio).
