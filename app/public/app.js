@@ -26,7 +26,6 @@ function toast(message) { $('toast').textContent = message; $('toast').hidden = 
 async function api(endpoint, data) {
   const response = await fetch(`/api/${endpoint}`, data === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
   const result = await response.json();
-  if (response.status === 401) $('pairing').hidden = false;
   if (!response.ok) throw Error(result.error || 'Request failed.');
   return result;
 }
@@ -62,7 +61,7 @@ function render() {
   if($('playback-help'))$('playback-help').textContent=development?'Video plays in the ChannelBox Dev window on this PC.':'These controls operate the TV connected to your Pi. The Pi plays H.264 files directly from USB, SD card, or SMB.';
   if($('network-help'))$('network-help').textContent=development?'This development preview is controlled from this PC at http://localhost:8780/.':'The Pi runs independently. Keep your phone on the same Wi-Fi network.';
   clockOffset = state.now - Date.now();
-  $('pairing').hidden = true; $('connection').textContent = 'Device connected'; $('connection').parentElement.classList.add('online');
+  $('connection').textContent = 'Device connected'; $('connection').parentElement.classList.add('online');
   const current = state.current, on = state.power;
   $('digit-buffer').textContent = state.keypad ? state.keypad.padEnd(Number(state.keypad[0]) > 2 ? 2 : 3,'_') : '---';
   if ($('mobile-channel')) $('mobile-channel').textContent = String(state.selected).padStart(3, '0');
@@ -153,7 +152,7 @@ function renderGuide() {
 async function poll() {
   const epoch=controlEpoch;
   try { const result=await api('status'); if(epoch===controlEpoch){state=result;render();} }
-  catch (e) { $('connection').textContent = $('pairing').hidden ? 'Device unavailable' : 'Pairing required'; $('connection').parentElement.classList.remove('online'); }
+  catch (e) { $('connection').textContent = 'Device unavailable'; $('connection').parentElement.classList.remove('online'); }
 }
 async function loadLibrary() {
   try {
@@ -173,7 +172,6 @@ document.querySelectorAll('[data-tab]').forEach(button => button.addEventListene
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === button));
   document.querySelectorAll('.panel').forEach(panel => { panel.hidden = panel.id !== activeTab; });
   if (activeTab === 'library') {void loadLibrary();if(typeof refreshStorage==='function')void refreshStorage();}
-  if (activeTab === 'device') api('pair').then(result => { $('pair-display').textContent = result.code; }).catch(() => {});
 }));
 document.querySelectorAll('[data-digit]').forEach(button=>button.addEventListener('click',()=>void action('digit-'+button.dataset.digit)));
 $('guide-channel').addEventListener('click',()=>void action('tune',42));
@@ -196,7 +194,6 @@ $('guide-music-file')?.addEventListener('change', async event => {
       body: file,
     });
     const result = await response.json();
-    if (response.status === 401) $('pairing').hidden = false;
     if (!response.ok) throw Error(result.error || 'Upload failed.');
     if (state) { state.guideMusic = result.guideMusic; render(); }
     if ($('guide-music-result')) $('guide-music-result').textContent = 'TV Guide music saved.';
@@ -372,13 +369,8 @@ $('rescan').addEventListener('click', async () => { try { await api('scan', {});
 $('make-demo').addEventListener('click', async () => { try { await api('demo', {}); await poll(); } catch (e) { toast(e.message); } });
 $('search').addEventListener('input', () => { mediaLimit = 100; renderMedia(); });
 $('more-media').addEventListener('click', () => { mediaLimit += 100; renderMedia(); });
-$('pair-form').addEventListener('submit', async event => {
-  event.preventDefault();
-  try { await api('login', { code: $('pair-code').value }); $('pair-error').textContent = ''; await poll(); }
-  catch (e) { $('pair-error').textContent = e.message; }
-});
 document.addEventListener('keydown', event => {
-  if (event.repeat || !['ArrowUp', 'ArrowDown', 'p', 'P','0','1','2','3','4','5','6','7','8','9'].includes(event.key) || event.target.closest('input,select,textarea') || !$('pairing').hidden) return;
+  if (event.repeat || !['ArrowUp', 'ArrowDown', 'p', 'P','0','1','2','3','4','5','6','7','8','9'].includes(event.key) || event.target.closest('input,select,textarea')) return;
   event.preventDefault(); void action(/^[0-9]$/.test(event.key) ? 'digit-'+event.key : event.key === 'ArrowUp' ? 'up' : event.key === 'ArrowDown' ? 'down' : 'power');
 });
 sourceFields();

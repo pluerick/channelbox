@@ -31,18 +31,6 @@ local function escape_ass(text)
     return cleaned
 end
 
-local function format_pairing_code(code)
-    local clean = tostring(code or ''):gsub('[%s%-]+', ''):upper()
-    if #clean <= 4 then
-        return clean
-    end
-    local groups = {}
-    for i = 1, #clean, 4 do
-        table.insert(groups, clean:sub(i, i + 3))
-    end
-    return table.concat(groups, '  ')
-end
-
 local function render_splash(value, now)
     local mode = value.splash or 'boot'
     local ch = tonumber(value.channel) or 1
@@ -112,36 +100,27 @@ local function render_wifi_screen(wifi, now)
         local ssid = escape_ass(wifi.ssid or 'Wi-Fi')
         local local_url = escape_ass(wifi.localUrl or '')
         local ip_url = escape_ass(wifi.ipUrl or '')
-        local pairing = escape_ass(wifi.pairingCode or '')
         table.insert(lines, '{\\an7\\pos(82,66)\\bord0\\shad0\\fs20\\b1\\1c&H6BDBC6&}● WI-FI CONNECTED')
-        table.insert(lines, '{\\an5\\pos(640,218)\\bord0\\shad0\\fs28\\b1\\1c&H6BDBC6&}CONNECTED TO ' .. ssid)
+        table.insert(lines, '{\\an5\\pos(640,224)\\bord0\\shad0\\fs28\\b1\\1c&H6BDBC6&}CONNECTED TO ' .. ssid)
         if local_url ~= '' then
-            table.insert(lines, '{\\an5\\pos(640,314)\\bord0\\shad0\\fs34\\b1\\1c&HEEF4F4&}' .. local_url)
+            table.insert(lines, '{\\an5\\pos(640,334)\\bord0\\shad0\\fs34\\b1\\1c&HEEF4F4&}' .. local_url)
         end
         if ip_url ~= '' then
-            table.insert(lines, '{\\an5\\pos(640,376)\\bord0\\shad0\\fs30\\1c&H5AAAE7&}Direct IP: ' .. ip_url)
-        end
-        if pairing ~= '' then
-            table.insert(lines, '{\\an5\\pos(640,456)\\bord0\\shad0\\fs32\\b1\\1c&HACE5D7&}Pairing code: ' .. escape_ass(format_pairing_code(wifi.pairingCode)))
+            table.insert(lines, '{\\an5\\pos(640,404)\\bord0\\shad0\\fs30\\1c&H5AAAE7&}Direct IP: ' .. ip_url)
         end
         table.insert(lines, '{\\an5\\pos(640,636)\\bord0\\shad0\\fs18\\1c&HA2B09F&}Open either address on your phone · Press any button to dismiss')
-    elseif mode == 'pair' then
+    elseif mode == 'media' or mode == 'pair' then
         local local_url = escape_ass(wifi.localUrl or '')
         local ip_url = escape_ass(wifi.ipUrl or '')
-        local pairing = escape_ass(format_pairing_code(wifi.pairingCode))
-        table.insert(lines, '{\\an7\\pos(82,66)\\bord0\\shad0\\fs20\\b1\\1c' .. pill_color .. '}● READY TO PAIR · ADD MEDIA')
-        table.insert(lines, '{\\an5\\pos(640,214)\\bord0\\shad0\\fs26\\b1\\1c&H5AAAE7&}OPEN CHANNELBOX ON YOUR PHONE')
+        table.insert(lines, '{\\an7\\pos(82,66)\\bord0\\shad0\\fs20\\b1\\1c' .. pill_color .. '}● READY · ADD MEDIA')
+        table.insert(lines, '{\\an5\\pos(640,220)\\bord0\\shad0\\fs26\\b1\\1c&H5AAAE7&}OPEN CHANNELBOX ON YOUR PHONE')
         if local_url ~= '' then
-            table.insert(lines, '{\\an5\\pos(640,282)\\bord0\\shad0\\fs32\\b1\\1c&HEEF4F4&}' .. local_url)
+            table.insert(lines, '{\\an5\\pos(640,308)\\bord0\\shad0\\fs34\\b1\\1c&HEEF4F4&}' .. local_url)
         end
         if ip_url ~= '' then
-            table.insert(lines, '{\\an5\\pos(640,334)\\bord0\\shad0\\fs24\\1c&HA2B09F&}Direct IP: ' .. ip_url)
+            table.insert(lines, '{\\an5\\pos(640,372)\\bord0\\shad0\\fs26\\1c&HA2B09F&}Direct IP: ' .. ip_url)
         end
-        table.insert(lines, '{\\an5\\pos(640,404)\\bord0\\shad0\\fs20\\1c&HA2B09F&}PAIRING CODE')
-        if pairing ~= '' then
-            table.insert(lines, '{\\an5\\pos(640,454)\\bord0\\shad0\\fs42\\fsp4\\b1\\1c&HACE5D7&}' .. pairing)
-        end
-        table.insert(lines, '{\\an5\\pos(640,534)\\bord0\\shad0\\fs22\\1c&HEEF4F4&}Plug in a USB drive or choose a folder in Library')
+        table.insert(lines, '{\\an5\\pos(640,486)\\bord0\\shad0\\fs24\\1c&HEEF4F4&}Plug in a USB drive or choose a folder in Library')
         table.insert(lines, '{\\an5\\pos(640,636)\\bord0\\shad0\\fs18\\1c&HA2B09F&}Channel 042 TV Guide works now · Clears automatically once videos are added')
     elseif mode == 'timeout' then
         table.insert(lines, '{\\an7\\pos(82,66)\\bord0\\shad0\\fs20\\b1\\1c&H5AAAE7&}● WI-FI SETUP PAUSED')

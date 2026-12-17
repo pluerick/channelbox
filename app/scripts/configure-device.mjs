@@ -24,11 +24,11 @@ export function configureDevice(dataDir,configFile,{decoder,hwdec,defaultButtons
   if(decoder!==undefined){if(decoder)next.decoder=decoder;else delete next.decoder;}
   if(hwdec)next.hwdec=hwdec;
   writeJSON(configFile,next);fs.chmodSync(configFile,0o600);
-  return {version:'0.5.25',media:normalized.items.length,pairingCode:state.pairingCode};
+  return {version:'0.5.26',media:normalized.items.length,pairingCode:state.pairingCode};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const[dataDir,configFile,decoder,hwdec,buttonsArg]=process.argv.slice(2);
   if(!dataDir||!configFile)throw Error('Pass data and display configuration paths.');
   const result=configureDevice(dataDir,configFile,{decoder,hwdec,defaultButtons:buttonsArg==='true'});
-  console.log(`Local app ready: ${result.media} H.264 files. Phone pairing code: ${result.pairingCode}`);
+  console.log(`Local app ready: ${result.media} H.264 files.`);
 }

@@ -574,7 +574,8 @@ class ReceiverTests(unittest.TestCase):
                 receiver.update_wifi_status()
             displayed = json.loads(player.overlay_path.read_text())
             self.assertEqual(displayed['wifi']['mode'], 'connected')
-            self.assertEqual(displayed['wifi']['pairingCode'], 'PAIR1234')
+            self.assertEqual(displayed['wifi']['ssid'], 'HomeWifi')
+            self.assertNotIn('pairingCode', displayed['wifi'])
             self.assertIn('channelbox-1234.local', displayed['networkHint'])
 
             receiver.control('power')
@@ -648,23 +649,24 @@ class ReceiverTests(unittest.TestCase):
 
             receiver.accept_instruction({
                 'session': 's1', 'sequence': 1, 'revision': 'r1',
-                'mode': 'standby', 'mediaCount': 0, 'pairingCode': '0A09CF513A55',
+                'mode': 'standby', 'mediaCount': 0,
                 'feedback': {'power': False, 'channel': 1, 'title': 'Standby'},
             })
             state1 = json.loads(player.overlay_path.read_text())
-            self.assertEqual(state1['wifi']['mode'], 'pair')
-            self.assertEqual(state1['wifi']['pairingCode'], '0A09CF513A55')
+            self.assertEqual(state1['wifi']['mode'], 'media')
+            self.assertNotIn('pairingCode', state1['wifi'])
             self.assertEqual(state1['wifi']['ipUrl'], 'http://192.168.0.153:8778')
             self.assertEqual(state1['wifi']['localUrl'], 'http://channelbox-d066.local:8778')
 
             receiver.accept_instruction({
                 'session': 's1', 'sequence': 2, 'revision': 'r2',
-                'mode': 'empty', 'mediaCount': 0, 'pairingCode': '0A09CF513A55',
+                'mode': 'empty', 'mediaCount': 0,
                 'feedback': {'power': True, 'channel': 1, 'title': 'Add media'},
             })
             receiver.control('power')
             state2 = json.loads(player.overlay_path.read_text())
-            self.assertEqual(state2['wifi']['mode'], 'pair')
+            self.assertEqual(state2['wifi']['mode'], 'media')
+            self.assertNotIn('pairingCode', state2['wifi'])
 
             receiver.accept_instruction({
                 'session': 's1', 'sequence': 3, 'revision': 'r3',

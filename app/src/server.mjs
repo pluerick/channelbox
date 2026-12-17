@@ -299,11 +299,6 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
     return hostname === host || hostname === `${host}.local` || currentAddresses().includes(hostname);
   };
   const attempts = new Map();
-  function authed(req) {
-    if (local(req.socket.remoteAddress)&&!req.headers['x-channelbox-phone']) return true;
-    const cookie = req.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith('channelbox='))?.slice(11);
-    return equal(cookie, secret) || equal(req.headers.authorization, `Bearer ${secret}`);
-  }
   function reply(res, status, data, extra = {}) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra });
     res.end(JSON.stringify(data));
@@ -434,7 +429,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
             });
             if (req.destroyed || res.writableEnded) return;
           }
-          return reply(res, 200, { ...player.instruction(), ir: infrared.instruction(), pairingCode, mediaCount: library.pool().length });
+          return reply(res, 200, { ...player.instruction(), ir: infrared.instruction(), mediaCount: library.pool().length });
         }
         if (endpoint === '/api/device/dial' && req.method === 'GET') {
           const channels = scheduler.guide().map(channel => {
@@ -456,17 +451,6 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
       }
       if (req.method === 'POST') {
         if (req.headers.origin && req.headers.origin !== `http://${host}`) return reply(res, 403, { error: 'Origin rejected.' });
-        if (endpoint === '/api/login') {
-          const ip = req.socket.remoteAddress, now = Date.now();
-          if (attempts.size > 1000) attempts.clear();
-          const attempt = attempts.get(ip) || { count: 0, since: now };
-          if (now - attempt.since > 60000) { attempt.count = 0; attempt.since = now; }
-          attempts.set(ip, attempt); if (++attempt.count > 10) return reply(res, 429, { error: 'Try again in a minute.' });
-          const data = await body(req);
-          if (!equal(String(data.code || '').replace(/[\s-]+/g, '').toUpperCase(), pairingCode)) return reply(res, 403, { error: 'Pairing code does not match.' });
-          return reply(res, 200, { ok: true }, { 'Set-Cookie': `channelbox=${secret}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000` });
-        }
-        if (!authed(req)) return reply(res, 401, { error: 'Pair this remote first.' });
         if (endpoint === '/api/guide-music') {
           const buf = await readBinaryBody(req, MAX_GUIDE_MUSIC_BYTES);
           if (!isMp3Buffer(buf)) return reply(res, 400, { error: 'Upload a valid MP3 audio file.' });
@@ -591,12 +575,10 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
         usbScanning: Boolean(usbScanning || (library.status.running && mountedUsbPaths.size > 0 && mountedUsbMediaCount() === 0)),
       });
       if (endpoint.startsWith('/api/')) {
-        if (!authed(req)) return reply(res, 401, { error: 'Pair this remote first.' });
         if (endpoint === '/api/status') return reply(res, 200, snapshot());
         if(endpoint==='/api/guide')return reply(res,200,guideSnapshot());
         if(endpoint==='/api/storage')return reply(res,200,url.searchParams.has('path')?await storage.browse(url.searchParams.get('path')):await storage.roots());
         if (endpoint === '/api/update/status') return reply(res, 200, await readUpdateStatus());
-        if (endpoint === '/api/pair') return reply(res, 200, { code: pairingCode });
         if (endpoint === '/api/library') return reply(res, 200, { sources: publicSources(),
           items: library.items.map(m => ({ ...m, allowed: library.approved(m) })) });
         return reply(res, 404, { error: 'No such API.' });

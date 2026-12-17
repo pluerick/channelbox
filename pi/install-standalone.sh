@@ -310,7 +310,7 @@ for attempt in range(30):
     try:
         with urllib.request.urlopen('http://127.0.0.1:8779/api/health',timeout=2) as response:
             state=json.load(response)
-        if state.get('mode')=='standalone-pi' and state.get('version')=='0.5.25':break
+        if state.get('mode')=='standalone-pi' and state.get('version')=='0.5.26':break
     except OSError:pass
     time.sleep(1)
 else:raise SystemExit('The local app did not start. Check journalctl -u channelbox -u channelbox-client.')

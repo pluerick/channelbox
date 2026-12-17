@@ -214,7 +214,7 @@ code{{font-family:ui-monospace,Consolas,monospace;color:#d7e5ac}}
       <button class="primary" type="submit">Connect to Wi-Fi</button>
     </form>
   </div>
-  <div class="card muted">After connecting, switch your phone back to your home Wi-Fi and open <code>{local_url}</code> (or check your TV screen for the exact IP address and pairing code).</div>
+  <div class="card muted">After connecting, switch your phone back to your home Wi-Fi and open <code>{local_url}</code> (or check your TV screen for the exact IP address).</div>
 </div>
 <script>
 document.querySelectorAll('.net').forEach(function(btn){{
@@ -263,7 +263,7 @@ button{{padding:10px 14px;border-radius:8px;border:0;background:var(--green);col
         <div class="url-box"><code id="local-url">{safe_url}</code><button type="button" id="copy-btn">Copy</button></div>
         <div class="muted">Direct phone remote view: <code>{remote_url}</code></div>
       </li>
-      <li><strong>Look at your TV screen:</strong> as soon as ChannelBox joins <strong>{safe_ssid}</strong>, HDMI displays both <code>{safe_url}</code> and the exact IP address &amp; pairing code.</li>
+      <li><strong>Look at your TV screen:</strong> as soon as ChannelBox joins <strong>{safe_ssid}</strong>, HDMI displays both <code>{safe_url}</code> and the exact IP address.</li>
     </ol>
     <p class="muted">If the password was wrong or the network couldn’t be reached, ChannelBox automatically restarts this setup hotspot after ~25 seconds.</p>
   </div>

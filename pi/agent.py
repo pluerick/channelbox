@@ -30,7 +30,7 @@ try:
 except ImportError:
     GuideStreamServer = None
 
-CLIENT_VERSION = '0.5.25'
+CLIENT_VERSION = '0.5.26'
 WIFI_STATUS_PATH = Path('/run/channelbox-wifi/status.json')
 
 def log(message):
@@ -306,7 +306,6 @@ class Agent:
         self.hosts = local_hosts(self.base)
         self._hosts_checked_at = 0.0
         self.wifi_status_path = Path(wifi_status_path)
-        self.pairing_code = ''
         self.media_count = None
         self.desired_mode = ''
         self.wifi_dismissed_at = 0.0
@@ -428,17 +427,15 @@ class Agent:
                     'ssid': str(data.get('ssid') or 'Wi-Fi'),
                     'ipUrl': ip_url,
                     'localUrl': local_url or default_local_url,
-                    'pairingCode': self.pairing_code,
                 }
         elif mode == 'timeout' and not playing_media:
             overlay = {'mode': 'timeout'}
-        if not overlay and mode != 'usb' and self.media_count == 0 and self.desired_mode != 'guide' and self.pairing_code:
+        if not overlay and mode != 'usb' and self.media_count == 0 and self.desired_mode != 'guide':
             overlay = {
-                'mode': 'pair',
+                'mode': 'media',
                 'ssid': str(data.get('ssid') or ''),
                 'ipUrl': ip_url,
                 'localUrl': local_url or default_local_url,
-                'pairingCode': self.pairing_code,
             }
         if self.display.set_wifi(overlay, network_hint):
             self.wake_playback.set()
@@ -467,13 +464,10 @@ class Agent:
             sequence = desired.get('sequence', -1)
             if session == self.instruction_session and sequence < self.instruction_sequence:
                 return
-            prev_pairing = self.pairing_code
             prev_media = self.media_count
             prev_mode = self.desired_mode
             self.instruction_session = session
             self.instruction_sequence = sequence
-            if desired.get('pairingCode'):
-                self.pairing_code = str(desired['pairingCode'])
             self.desired_mode = str(desired.get('mode') or '')
             if 'mediaCount' in desired and desired.get('mediaCount') is not None:
                 self.media_count = int(desired['mediaCount'])
@@ -505,7 +499,7 @@ class Agent:
                 splash = None
             self.display.update(feedback, loading, splash=splash)
             self.wake_playback.set()
-            should_refresh_wifi = (self.pairing_code, self.media_count, self.desired_mode) != (prev_pairing, prev_media, prev_mode)
+            should_refresh_wifi = (self.media_count, self.desired_mode) != (prev_media, prev_mode)
         if should_refresh_wifi:
             self.update_wifi_status()
 

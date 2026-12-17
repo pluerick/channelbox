@@ -34,7 +34,7 @@ Whenever a ChannelBox Pi boots without a working Wi-Fi connection (or loses Wi-F
 2. Connect your phone to `ChannelBox-XXXX`. A Wi-Fi setup page pops up automatically (or open **`http://10.42.0.1`** in your phone browser).
 3. Select your home Wi-Fi network, enter its password, and tap **Connect to Wi-Fi**.
 4. The setup page gives you the exact **`http://channelbox-xxxx.local:8778`** address to open once you switch your phone back to your home Wi-Fi.
-5. As soon as the Pi connects to your Wi-Fi, HDMI displays both the `.local` address, the direct IP URL, and the 12-character pairing code (press any remote button or wait 35s to dismiss).
+5. As soon as the Pi connects to your Wi-Fi, HDMI displays both the `.local` address and the direct IP URL (press any remote button or wait 60s to dismiss).
 
 ## Option B — Cloning a golden SD card image for multiple Pis
 
@@ -48,5 +48,5 @@ sudo poweroff
 
 2. Clone the microSD card (for example with Win32DiskImager or Raspberry Pi Imager / `dd`).
 3. Put the cloned SD card into a new Pi Zero 2 W and power it on:
-   - `channelbox-identity.service` detects the new Pi board serial on first boot, assigns a new unique **`channelbox-<4hex>`** hostname, regenerates a fresh pairing code and secret keys, and wipes any cloned Wi-Fi profile/catalog.
+   - `channelbox-identity.service` detects the new Pi board serial on first boot, assigns a new unique **`channelbox-<4hex>`** hostname, regenerates fresh internal device keys, and wipes any cloned Wi-Fi profile/catalog.
    - `channelbox-wifi-setup.service` starts its **`ChannelBox-<4HEX>`** Wi-Fi Setup Hotspot on HDMI and phone.

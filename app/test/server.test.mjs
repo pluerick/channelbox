@@ -188,10 +188,11 @@ test('Pi enrollment and device controls are authenticated separately from phone 
   const enrollment = await request(app, '/api/device/enroll', { remote, method: 'POST', data: {code:app.pairingCode} });
   assert.equal(enrollment.status, 200); const token = (await enrollment.json()).token; assert.equal(token.length, 64);
   const headers = {Authorization:`Bearer ${token}`, Host:'192.168.0.100:8779'};
-  assert.equal((await request(app, '/api/library', { remote, headers:{...headers,'X-ChannelBox-Phone':'1'} })).status, 401);
-  assert.equal((await request(app, '/api/demo', { remote, headers:{...headers,'X-ChannelBox-Phone':'1'}, method:'POST',data:{} })).status, 401);
+  assert.equal((await request(app, '/api/library', { remote, headers:{...headers,'X-ChannelBox-Phone':'1'} })).status, 200);
+  assert.equal((await request(app, '/api/demo', { remote, headers:{...headers,'X-ChannelBox-Phone':'1'}, method:'POST',data:{} })).status, 400);
+  assert.equal((await request(app, '/api/device/state', { remote, headers:{...headers,'X-ChannelBox-Phone':'1'} })).status, 403);
   const instruction = await (await request(app, '/api/device/state', { remote, headers })).json(); assert.equal(instruction.mode, 'standby');
-  assert.equal(instruction.pairingCode, app.pairingCode);
+  assert.equal(instruction.pairingCode, undefined);
   assert.equal((await request(app, '/api/device/control', { remote, headers, method:'POST',data:{action:'power'} })).status, 200);
   const playing = await (await request(app, '/api/device/state', {remote,headers})).json(); assert.equal(playing.mode,'play');
   const dial=await (await request(app,'/api/device/dial',{remote,headers})).json();
@@ -227,7 +228,7 @@ test('phone IR setup and device learning are separate permissions and learned po
   const enroll = await request(app,'/api/device/enroll',{remote:'127.0.0.1',method:'POST',data:{code:app.pairingCode}});
   const device = {Authorization:`Bearer ${(await enroll.json()).token}`};
   const post = (endpoint,data,headers=phone) => request(app,endpoint,{remote:endpoint.startsWith('/api/device/')&&headers===device?'127.0.0.1':remote,headers,method:'POST',data});
-  assert.equal((await post('/api/ir',{operation:'enable',enabled:true},device)).status,401);
+  assert.equal((await request(app,'/api/device/ir',{remote,method:'POST',data:{protocol:9,scancode:'0x1'}})).status,403);
   assert.equal((await post('/api/ir',{operation:'enable',enabled:true},{...phone,Origin:'http://evil.example'})).status,403);
   assert.equal((await post('/api/ir',{operation:'enable',enabled:true})).status,200);
   assert.equal((await post('/api/ir',{operation:'learn',action:'power'})).status,400);
@@ -289,26 +290,22 @@ test('file overrides survive source approval changes and cannot play after exclu
   const other = app.library.items.find(m => m.id !== id); other.approval = true;
   assert.deepEqual(app.library.pool().map(m => m.id), [other.id]);
 });
-test('LAN controllers require pairing and a paired cookie authorizes them', async t => {
+test('LAN controllers access the remote and library directly without pairing', async t => {
   const { app } = await fixture(t);
   const remote = '192.168.0.250';
-  assert.equal((await request(app, '/api/status', { remote })).status, 401);
-  const grouped = `${app.pairingCode.slice(0, 4)}-${app.pairingCode.slice(4, 8)} ${app.pairingCode.slice(8)}`.toLowerCase();
-  const login = await request(app, '/api/login', { method: 'POST', data: { code: grouped }, remote });
-  assert.equal(login.status, 200); const cookie = login.headers.get('set-cookie').split(';')[0];
-  assert.equal((await request(app, '/api/status', { headers: { Cookie: cookie }, remote })).status, 200);
-  assert.equal((await request(app, '/api/pair', { headers: { Cookie: cookie }, remote })).status, 200);
+  const html = await (await request(app, '/', { remote })).text();
+  assert.ok(!html.includes('id="pairing"') && !html.includes('Pairing code'));
+  assert.equal((await request(app, '/api/status', { remote })).status, 200);
+  assert.equal((await request(app, '/api/login', { method: 'POST', data: { code: app.pairingCode }, remote })).status, 404);
+  assert.equal((await request(app, '/api/pair', { remote })).status, 404);
 });
 
-test('phone requests forwarded over loopback still require pairing and cannot read private display paths',async t=>{
+test('phone requests forwarded over loopback open directly without pairing while device APIs stay blocked',async t=>{
   const {app}=await fixture(t,{remote:true});
   const headers={'X-ChannelBox-Phone':'1'};
-  assert.equal((await request(app,'/api/status',{headers})).status,401);
-  const login=await request(app,'/api/login',{headers,method:'POST',data:{code:app.pairingCode}});
-  const paired={...headers,Cookie:login.headers.get('set-cookie').split(';')[0]};
-  assert.equal((await request(app,'/api/status',{headers:paired})).status,200);
-  assert.equal((await request(app,'/api/device/state',{headers:paired})).status,403);
-  assert.equal((await request(app,'/api/storage',{headers})).status,401);
+  assert.equal((await request(app,'/api/status',{headers})).status,200);
+  assert.equal((await request(app,'/api/storage',{headers})).status,200);
+  assert.equal((await request(app,'/api/device/state',{headers})).status,403);
 });
 
 test('the paired library folder browser exposes injected device roots and records USB mount identity',async t=>{
@@ -441,10 +438,10 @@ test('SMB passwords can be tested, saved, reused, replaced, and removed without 
   assert.equal((await post('/api/source', { id, remove: true })).status, 200); assert.equal(passwords.size, 0); assert.ok(disconnected.includes(id));
 });
 
-test('credential endpoints enforce pairing and origin checks and reject embedded credentials', async t => {
+test('credential endpoints enforce host and origin checks and reject embedded credentials', async t => {
   const { app, post } = await fixture(t);
   const data = { type: 'smb', path: 'smb://nas/media', username: 'rick', password: 'secret' };
-  assert.equal((await request(app, '/api/source/test', { method: 'POST', data, remote: '192.168.0.250' })).status, 401);
+  assert.equal((await request(app, '/api/source/test', { method: 'POST', data, headers: { Host: 'evil.example:8778' }, remote: '192.168.0.250' })).status, 421);
   assert.equal((await post('/api/source/test', data, { Origin: 'http://evil.example' })).status, 403);
   assert.equal((await post('/api/source', { ...data, path: 'smb://rick:secret@nas/media' })).status, 400);
   assert.equal((await post('/api/source', { path: '\\\\nas\\media' })).status, 400);

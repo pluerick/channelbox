@@ -37,13 +37,13 @@ local function run()
     assert(not muted and layer.data == '029 Show')
     clock = 14.9
     tick()
-    assert(removes == 0, 'Show the title for five full seconds after video starts')
+    assert(removes == 1, 'Show the title for five full seconds after video starts')
     local previous = updates
     events['video-reconfig']()
     assert(updates > previous, 'Reapply the overlay when the video surface changes')
     clock = 15.1
     tick()
-    assert(removes == 1)
+    assert(removes == 2)
     state = {generation = 2, power = true, loading = true, ass = '030 Next Show'}
     tick()
     assert(layer.data:find('030 Next Show', 1, true), 'A new key press must draw before video is loaded')
@@ -55,10 +55,10 @@ local function run()
     tick()
     clock = 20.9
     tick()
-    assert(removes == 1, 'Overlay must stay loaded for five full seconds after last channel move')
+    assert(removes == 3, 'Overlay must stay loaded for five full seconds after last channel move')
     clock = 21.1
     tick()
-    assert(removes == 2)
+    assert(removes == 4)
     state = {generation = 3, power = true, loading = true, splash = 'boot', channel = 7, title = 'Cheers', ass = '007 Cheers'}
     tick()
     assert(layer.data:find('CHANNELBOX', 1, true) and layer.data:find('TUNING CH 007', 1, true), 'Power-on loading must render splash screen')
@@ -75,10 +75,17 @@ local function run()
     tick()
     assert(layer.data:find('ChannelBox-6A55', 1, true) and layer.data:find('10.42.0.1', 1, true), 'AP setup mode must display even in standby')
     state = {generation = 5, power = false, loading = false, splash = '',
-             wifi = {mode = 'connected', ssid = 'HomeWifi', localUrl = 'http://channelbox-6a55.local:8778', ipUrl = 'http://192.168.0.99:8778', pairingCode = 'ABC123'},
+             wifi = {mode = 'connected', ssid = 'HomeWifi', localUrl = 'http://channelbox-6a55.local:8778', ipUrl = 'http://192.168.0.99:8778'},
              ass = '007 Cheers'}
     tick()
-    assert(layer.data:find('HomeWifi', 1, true) and layer.data:find('ABC123', 1, true), 'Connected Wi-Fi banner must display URL and pairing code')
+    assert(layer.data:find('HomeWifi', 1, true) and layer.data:find('http://192.168.0.99:8778', 1, true), 'Connected Wi-Fi banner must display SSID and URLs')
+    assert(not layer.data:find('Pairing code', 1, true), 'Connected Wi-Fi banner must not show a pairing code')
+    state = {generation = 6, power = false, loading = false, splash = '',
+             wifi = {mode = 'media', localUrl = 'http://channelbox-6a55.local:8778', ipUrl = 'http://192.168.0.99:8778'},
+             ass = '007 Cheers'}
+    tick()
+    assert(layer.data:find('READY', 1, true) and layer.data:find('http://channelbox-6a55.local:8778', 1, true))
+    assert(not layer.data:find('PAIRING CODE', 1, true))
 end
 local ok, err = pcall(run)
 io.open = original_open
