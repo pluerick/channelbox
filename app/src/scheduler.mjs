@@ -5,7 +5,7 @@ export const HALF_HOUR = 30 * 60 * 1000;
 const GUIDE_SCROLL_SPEED = 22;
 const SELECTION_VERSION = 3;
 const TV_SHARE = .8;
-const LOOKAHEAD=2*60*60*1000, MAX_PROGRAMS=30000;
+const LOOKAHEAD=2*60*60*1000, MAX_PROGRAMS=30000, MAX_SLOTS_PER_CHANNEL=12;
 export function showWeight(count) { return 1/(1+count)**3; }
 export class Scheduler {
   constructor(saved={},now=()=>Date.now()) {
@@ -47,6 +47,23 @@ export class Scheduler {
         gaps.set(channel,timestamp);
       }
     }
+    if(this.data.pool.length){
+      const byId=new Map(this.data.pool.map(item=>[item.id,item])),seenActive=new Set();
+      const selectedSlot=(this.data.channels[this.data.selected]||[]).find(slot=>slot.startsAt<=timestamp&&slot.endsAt>timestamp);
+      if(selectedSlot&&byId.has(selectedSlot.id))seenActive.add(byId.get(selectedSlot.id).fileKey);
+      for(let channel=1;channel<=CHANNEL_COUNT;channel++){
+        if(channel===GUIDE_CHANNEL||channel===this.data.selected||gaps.has(channel))continue;
+        const slots=this.data.channels[channel]||[];
+        const currentIndex=slots.findIndex(slot=>slot.startsAt<=timestamp&&slot.endsAt>timestamp);
+        const media=currentIndex>=0?byId.get(slots[currentIndex].id):null;
+        if(media&&seenActive.has(media.fileKey)&&seenActive.size<this.data.pool.length){
+          slots.splice(currentIndex);
+          gaps.set(channel,timestamp);
+        }else if(media){
+          seenActive.add(media.fileKey);
+        }
+      }
+    }
     // Committed durations stay fixed when a probe or title is corrected.
     // New durations and new files are used for later program assignments.
     this.lastEnsure=null;
@@ -70,9 +87,19 @@ export class Scheduler {
     return { ...this.data.guideScroll };
   }
   choose(active,previous,mediaType,available=()=>true) {
+    if(!this.data.pool.length)return null;
     const used=new Set([...active.values()].map(m=>m.fileKey)),counts=new Map(),groups=new Map();
     for(const m of active.values())counts.set(m.seriesKey,(counts.get(m.seriesKey)||0)+1);
     let candidates=this.data.pool.filter(m=>!used.has(m.fileKey)&&available(m));
+    if(!candidates.length&&this.data.pool.length<CHANNEL_COUNT-1){
+      candidates=this.data.pool.filter(m=>!used.has(m.fileKey));
+      if(!candidates.length){
+        const fileCounts=new Map();
+        for(const m of active.values())fileCounts.set(m.fileKey,(fileCounts.get(m.fileKey)||0)+1);
+        const minCount=Math.min(...this.data.pool.map(m=>fileCounts.get(m.fileKey)||0));
+        candidates=this.data.pool.filter(m=>(fileCounts.get(m.fileKey)||0)===minCount);
+      }
+    }
     const preferred=candidates.filter(item=>item.mediaType===mediaType);
     if(preferred.length)candidates=preferred;
     if(candidates.some(m=>m.id!==previous))candidates=candidates.filter(m=>m.id!==previous);
@@ -146,6 +173,20 @@ export class Scheduler {
       if(!bookings.has(media.fileKey))bookings.set(media.fileKey,[]);
       bookings.get(media.fileKey).push(slot);
     };
+    const fillTail=(ch,old,nextTime)=>{
+      if((this.data.channels[ch]?.length||0)>=MAX_SLOTS_PER_CHANNEL&&old.endsAt>timestamp+30000){tails.delete(ch);return;}
+      const active=new Map();
+      for(const[number,slots]of Object.entries(this.data.channels)){
+        const playing=slots.find(slot=>slot.startsAt<=nextTime&&slot.endsAt>nextTime);
+        if(playing&&byId.has(playing.id))active.set(+number,byId.get(playing.id));
+      }
+      // A repair can start before another channel's already committed next
+      // show. Check the whole new interval, not just what is playing now.
+      const available=media=>!(bookings.get(media.fileKey)||[]).some(slot=>
+        slot.startsAt<nextTime+media.duration*1000&&slot.endsAt>nextTime);
+      const m=this.choose(active,old.id,this.data.channelTypes?.[ch],available);if(!m){tails.delete(ch);return;}
+      const slot=this.slot(ch,m,nextTime);this.data.channels[ch].push(slot);tails.set(ch,slot);reserve(m,slot);count++;
+    };
     for(const [number,slots]of Object.entries(this.data.channels)){
       while(slots.length>1&&slots[0].endsAt<=historyStart)slots.shift();
       const tail=slots.at(-1);count+=slots.length;
@@ -154,26 +195,37 @@ export class Scheduler {
     }
     for(const[channel,start]of gaps)tails.set(channel,{id:this.data.channels[channel].at(-1)?.id,endsAt:start});
     if(tails.size&&Math.max(...[...tails.values()].map(s=>s.endsAt))<timestamp-6*3600000){this.catchUp(timestamp);return;}
+    // Repair any channel missing a current program before seeding previously empty channels.
+    while(tails.size&&count<MAX_PROGRAMS){
+      const nextTime=Math.min(...[...tails.values()].map(s=>s.endsAt));if(nextTime>timestamp)break;
+      const ending=[...tails].filter(([,s])=>s.endsAt<=nextTime)
+        .sort(([a],[b])=>Number(b===this.data.selected)-Number(a===this.data.selected));
+      for(const[ch,old]of ending)fillTail(ch,old,nextTime);
+    }
+    if(this.data.pool.length){
+      const activeNow=new Map();
+      for(let ch=1;ch<=CHANNEL_COUNT;ch++){
+        if(ch===GUIDE_CHANNEL)continue;
+        const playing=(this.data.channels[ch]||[]).find(slot=>slot.startsAt<=timestamp&&slot.endsAt>timestamp);
+        if(playing&&byId.has(playing.id))activeNow.set(ch,byId.get(playing.id));
+      }
+      this.data.channelTypes??={};
+      for(let ch=1;ch<=CHANNEL_COUNT;ch++){
+        if(ch===GUIDE_CHANNEL||activeNow.has(ch)||tails.has(ch))continue;
+        const mediaType=this.data.channelTypes[ch]||(this.data.channelTypes[ch]='tv');
+        const m=this.choose(activeNow,undefined,mediaType);if(!m)continue;
+        const slot=this.slot(ch,m,this.initialStart(m.duration,timestamp));
+        this.data.channels[ch]=[slot];tails.set(ch,slot);reserve(m,slot);activeNow.set(ch,m);count++;
+      }
+    }
     while(tails.size&&count<MAX_PROGRAMS){
       const nextTime=Math.min(...[...tails.values()].map(s=>s.endsAt));if(nextTime>timestamp+LOOKAHEAD)break;
       const ending=[...tails].filter(([,s])=>s.endsAt<=nextTime)
         .sort(([a],[b])=>Number(b===this.data.selected)-Number(a===this.data.selected));
-      for(const[ch,old]of ending){
-        const active=new Map();
-        for(const[number,slots]of Object.entries(this.data.channels)){
-          const playing=slots.find(slot=>slot.startsAt<=nextTime&&slot.endsAt>nextTime);
-          if(playing&&byId.has(playing.id))active.set(+number,byId.get(playing.id));
-        }
-        // A repair can start before another channel's already committed next
-        // show. Check the whole new interval, not just what is playing now.
-        const available=media=>!(bookings.get(media.fileKey)||[]).some(slot=>
-          slot.startsAt<nextTime+media.duration*1000&&slot.endsAt>nextTime);
-        const m=this.choose(active,old.id,this.data.channelTypes?.[ch],available);if(!m){tails.delete(ch);continue;}
-        const slot=this.slot(ch,m,nextTime);this.data.channels[ch].push(slot);tails.set(ch,slot);reserve(m,slot);count++;
-      }
+      for(const[ch,old]of ending)fillTail(ch,old,nextTime);
     }
     for(const slots of Object.values(this.data.channels))while(slots.length>1&&slots[0].endsAt<=historyStart)slots.shift();
-    const deadline=Math.min(...[...tails.values()].map(slot=>slot.endsAt-LOOKAHEAD));
+    const deadline=tails.size?Math.min(...[...tails.values()].map(slot=>slot.endsAt-LOOKAHEAD)):timestamp+1000;
     this.nextEnsure=Math.min(historyStart+HALF_HOUR,Math.max(timestamp+1000,deadline));
   }
   tune(number) {

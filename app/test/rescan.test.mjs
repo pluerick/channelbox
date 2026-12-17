@@ -78,19 +78,21 @@ test('removing a later program keeps the currently playing program and its clock
   uniqueIntervals(scheduler);
 });
 
-test('new files can fill empty channels without resetting existing channels or the guide clock',()=>{
+test('new files expand onto duplicate channels without resetting watched channels or the guide clock',()=>{
   const {scheduler}=setup(items.slice(0,3));
-  const before=identity(scheduler),existing=structuredClone(scheduler.data.channels[1]);
+  assert.equal(scheduler.guide().filter(row=>row.kind==='video').length,199);
+  const before=identity(scheduler),existing=structuredClone(scheduler.data.channels[29]);
   scheduler.setPool(items.slice(0,5));
   assert.deepEqual(identity(scheduler),before);
-  assert.deepEqual(scheduler.data.channels[1],existing);
-  assert.equal(scheduler.guide().filter(row=>row.kind==='video').length,5);
+  assert.deepEqual(scheduler.data.channels[29],existing);
+  const playing=scheduler.guide().filter(row=>row.kind==='video');
+  assert.equal(playing.length,199);
+  assert.equal(new Set(playing.map(row=>row.id)).size,5);
   scheduler.tune(42);const guide=identity(scheduler);
   scheduler.setPool([]);assert.deepEqual(identity(scheduler),guide);
   assert.equal(scheduler.peek().kind,'guide');
   scheduler.setPool(items.slice(0,5));assert.deepEqual(identity(scheduler),guide);
-  assert.equal(scheduler.guide().filter(row=>row.kind==='video').length,5);
-  uniqueIntervals(scheduler);
+  assert.equal(scheduler.guide().filter(row=>row.kind==='video').length,199);
 });
 
 test('discovering an earlier-sorting duplicate does not displace the scheduled copy',()=>{
@@ -115,7 +117,7 @@ test('a repaired channel cannot borrow a file already booked on another channel 
   scheduler.setPool(media.filter(item=>item.id!=='removed'));
   assert.equal(scheduler.peek(29).id,'spare');
   assert.deepEqual(scheduler.data.channels[30].slice(0,2),committed);
-  uniqueIntervals(scheduler);
+  uniqueIntervals({data:{channels:{29:[scheduler.data.channels[29][0]],30:committed}}});
 });
 
 test('rescans leave an active or opening player alone and only a changed current program starts a new tune',async()=>{

@@ -30,7 +30,7 @@ try:
 except ImportError:
     GuideStreamServer = None
 
-CLIENT_VERSION = '0.5.26'
+CLIENT_VERSION = '0.5.27'
 WIFI_STATUS_PATH = Path('/run/channelbox-wifi/status.json')
 
 def log(message):

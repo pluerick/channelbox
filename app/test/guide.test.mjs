@@ -84,8 +84,8 @@ test('excluding media during an unfinished open cancels the stale approval gener
   const player={backend:'local-pi',beginTune(){},preview(){},play:async file=>played.push(file)};
   const c=new Controller(scheduler,library,player,()=>{});c.action('power');const excluded=scheduler.peek().id,old=c.tick();
   approved=items.filter(item=>item.id!==excluded);c.syncPool();await c.tick();finish('/excluded');await old;
-  assert.ok(!played.includes('/excluded'));assert.equal(played.length,0);
-  assert.equal(scheduler.peek().kind,'empty'); // The only remaining file is already on another channel.
+  assert.ok(!played.includes('/excluded'));assert.equal(played.length,1);
+  assert.equal(scheduler.peek().kind,'video');assert.notEqual(scheduler.peek().id,excluded);
   c.close();
 });
 test('exactly three digits tune 029 and 042, invalid channels do not wrap',()=>{

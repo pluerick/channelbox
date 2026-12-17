@@ -192,6 +192,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
       const { roots } = await storage.roots();
       const usbRoots = (roots || []).filter(r => r && r.kind === 'usb' && r.path);
       const nextMounted = new Set(usbRoots.map(r => path.resolve(r.path)));
+      const newlyMounted = new Set([...nextMounted].filter(p => !mountedUsbPaths.has(p)));
       mountedUsbPaths = nextMounted;
       for (const s of library.sources) {
         if (s.kind === 'usb' && s.mountRoot && !mountedUsbPaths.has(path.resolve(s.mountRoot))) {
@@ -212,8 +213,10 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
             shouldScan = true;
           }
         } else if (existing.enabled !== false && existing.approved) {
-          if (existing.online !== true || mountedUsbMediaCount() === 0) {
+          if (newlyMounted.has(normRoot)) {
             usbAutoPlayPending = true;
+          }
+          if (existing.online !== true || mountedUsbMediaCount() === 0) {
             shouldScan = true;
           }
         }
@@ -222,7 +225,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
         usbScanning = true;
         save({ catalog: true });
         void scan({ manual: true }).finally(() => { usbScanning = false; });
-      } else if (mountedUsbMediaCount() > 0) {
+      } else if (usbAutoPlayPending && mountedUsbMediaCount() > 0) {
         usbAutoPlayPending = false;
         if (!controller.power) await control('power');
       }
@@ -271,6 +274,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   async function control(action, number) {
     scanPacer?.interact();
     controller.action(action, number);
+    if (action === 'power' && !controller.power) usbAutoPlayPending = false;
     if (!controller.power && deferredScan && library.sources.length) {
       deferredScan = false;
       void scan();

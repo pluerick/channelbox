@@ -1,6 +1,6 @@
 {
   "name": "channelbox",
-  "version": "0.5.26",
+  "version": "0.5.27",
   "private": true,
   "type": "module",
   "description": "Standalone H.264 channel surfing for Raspberry Pi and Windows",

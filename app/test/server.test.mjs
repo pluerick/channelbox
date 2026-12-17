@@ -115,7 +115,7 @@ test('guide exports complete program intervals and readable names from the exist
   const guide=await response.json();
   assert.deepEqual(guide.scroll,app.scheduler.guideScroll());
   const rows=guide.channels.filter(channel=>channel.kind==='video');
-  assert.equal(rows.length,2);
+  assert.equal(rows.length,199);
   for(const row of rows){
     assert.ok(row.programs.length>0);
     for(const program of row.programs){
@@ -576,7 +576,7 @@ test('standalone device auto-adds plugged-in USB H.264 media, powers on, and cle
     browse: async folder => ({ path: folder, folders: [], parent: null }),
     classify: async () => (plugged ? { path: usbDir, kind: 'usb', label: 'TESTUSB' } : undefined),
   };
-  const { app, get } = await fixture(t, { remote: true, storage });
+  const { app, get, post } = await fixture(t, { remote: true, storage });
   t.after(async () => { await fs.rm(usbDir, { recursive: true, force: true }); });
   app.library.probeMedia = async () => ({ codec: 'h264', duration: 900, width: 1280, height: 720, metadataVersion: 1 });
 
@@ -592,10 +592,26 @@ test('standalone device auto-adds plugged-in USB H.264 media, powers on, and cle
   const readyHealth = await (await get('/api/health')).json();
   assert.equal(readyHealth.usbMediaReady, true);
 
+  // Turning off via remote while USB remains plugged in must stay in standby.
+  assert.equal((await post('/api/control', { action: 'power' })).status, 200);
+  assert.equal(app.controller.power, false);
+  await app.checkUsbAutoplay();
+  await app.checkUsbAutoplay();
+  assert.equal(app.controller.power, false);
+
   plugged = false;
   await app.checkUsbAutoplay();
   const unpluggedHealth = await (await get('/api/health')).json();
   assert.equal(unpluggedHealth.usbMediaReady, false);
+
+  // Re-plugging the USB drive later powers playback back on once.
+  plugged = true;
+  await app.checkUsbAutoplay();
+  const replugDeadline = Date.now() + 3000;
+  while (Date.now() < replugDeadline && !app.controller.power) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.equal(app.controller.power, true);
 });
 
 test('software update check compares versions and install starts updater only on standalone device', async t => {

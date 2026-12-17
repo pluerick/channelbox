@@ -1,4 +1,6 @@
-# Migrate to standalone ChannelBox 0.5.26
+# Migrate to standalone ChannelBox 0.5.27
+
+0.5.27 fixes two standalone usability bugs: turning power off with a USB drive attached now stays in standby instead of auto-restarting 5 seconds later (`app/src/server.mjs`), and small libraries (fewer than 199 videos) now evenly populate all 199 content channels across the dial instead of leaving dead channels (`app/src/scheduler.mjs`).
 
 0.5.26 removes remote pairing code authentication completely so anyone on the home Wi-Fi can open the remote/library page directly without entering a pairing code, and removes pairing codes from all HDMI screens, installer output, and Device settings.
 
@@ -125,7 +127,7 @@ bash ~/channelbox-standalone/pi/install-standalone.sh
 ```
 
 From Windows Command Prompt, run `ChannelBox.cmd` to start or refresh the PC preview. Confirm
-both app and display show 0.5.26. Native decode speed and SMB seek latency still
+both app and display show 0.5.27. Native decode speed and SMB seek latency still
 depend on the file, decoder and network; the patch does not transcode media.
 
 This release **requires a Pi update**. The old PC-server updater is replaced by
@@ -199,7 +201,7 @@ private. It checks the bundle and module imports before stopping services.
 
 ## Verify and retire Docker
 
-Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.26**. Check a
+Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.27**. Check a
 video, guide 042, channel surfing, power/buttons/IR, and USB or SD folders.
 USB/SD playback should work with the PC shut down. SMB playback still needs its
 file server. The first boot creates a fresh lineup using H.264 files.

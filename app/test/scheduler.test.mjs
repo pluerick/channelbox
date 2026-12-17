@@ -79,9 +79,29 @@ test('all 199 content channels are generated before tuning, with 042 permanently
   assert.equal(guide.length,200);assert.equal(guide.filter(r=>r.kind==='video').length,199);assert.equal(guide[41].kind,'guide');unique(guide);
   scheduler.tune(29);assert.deepEqual(scheduler.data.channels,before);assert.equal(scheduler.peek().channel,29);
 });
-test('short libraries leave extra channels empty, never duplicate a file, and guide works without media',()=>{
-  const {scheduler}=setup(media.slice(0,3));assert.equal(scheduler.guide().filter(r=>r.kind==='video').length,3);unique(scheduler.guide());
-  assert.equal(scheduler.tune(200).kind,'empty');scheduler.setPool([]);assert.equal(scheduler.tune(42).kind,'guide');
+test('short libraries fill all 199 content channels evenly and guide works without media',()=>{
+  const {scheduler}=setup(media.slice(0,3));
+  const rows=scheduler.guide();
+  const playing=rows.filter(r=>r.kind==='video');
+  assert.equal(playing.length,199);
+  const perFile=new Map();
+  for(const row of playing)perFile.set(row.id,(perFile.get(row.id)||0)+1);
+  assert.equal(perFile.size,3);
+  for(const count of perFile.values())assert.ok(count>=66&&count<=67);
+  assert.equal(scheduler.tune(42).kind,'guide');
+  scheduler.setPool([]);
+  assert.equal(scheduler.tune(200).kind,'empty');
+  assert.equal(scheduler.tune(42).kind,'guide');
+});
+
+test('a 54-file library fills all 199 content channels evenly without leaving gaps',()=>{
+  const {scheduler}=setup(media.slice(0,54));
+  const playing=scheduler.guide().filter(r=>r.kind==='video');
+  assert.equal(playing.length,199);
+  const perFile=new Map();
+  for(const row of playing)perFile.set(row.id,(perFile.get(row.id)||0)+1);
+  assert.equal(perFile.size,54);
+  for(const count of perFile.values())assert.ok(count>=3&&count<=4);
 });
 test('the 80/20 channel mix survives long movies, future transitions and saved reloads',()=>{
   const items=Array.from({length:600},(_,i)=>({
@@ -130,14 +150,18 @@ test('unwatched clocks and committed future programs keep advancing without over
   const byId=new Map();for(const slots of Object.values(scheduler.data.channels))for(const slot of slots){if(!byId.has(slot.id))byId.set(slot.id,[]);byId.get(slot.id).push(slot);}
   for(const slots of byId.values()){slots.sort((a,b)=>a.startsAt-b.startsAt);for(let i=1;i<slots.length;i++)assert.ok(slots[i].startsAt>=slots[i-1].endsAt-.00001);}
 });
-test('same file aliases and duplicate episode/movie copies cannot occupy two channels',()=>{
+test('same file aliases and duplicate episode/movie copies are deduplicated while filling all 199 channels',()=>{
   const {scheduler}=setup([
     {id:'a',path:'/same.mkv',duration:100,codec:'h264'}, {id:'b',path:'/same.mkv',duration:100,codec:'h264'},
     {id:'c',path:'/other.mkv',duration:100,codec:'h264',metadata:{show:'Test',season:2,episode:4}},
     {id:'d',path:'/copy.mkv',duration:100,codec:'h264',metadata:{show:'Test',season:2,episode:4}},
     {id:'e',path:'/film.mkv',duration:100,codec:'h264',metadata:{title:'Film',year:1984}},
     {id:'f',path:'/film-copy.mkv',duration:100,codec:'h264',metadata:{title:'Film',year:1984}}
-  ]);assert.equal(scheduler.data.pool.length,3);unique(scheduler.guide());
+  ]);
+  assert.equal(scheduler.data.pool.length,3);
+  const playing=scheduler.guide().filter(r=>r.kind==='video');
+  assert.equal(playing.length,199);
+  assert.equal(new Set(playing.map(r=>r.id)).size,3);
 });
 test('show weighting penalizes already represented series instead of weighting by episode count',()=>{
   assert.equal(showWeight(0),1);assert.equal(showWeight(1),1/8);assert.equal(showWeight(2),1/27);
@@ -187,9 +211,11 @@ test('wrap, fresh power-session lineup, saved reload and identical rescan preser
   const saved=structuredClone(scheduler.data);advance(300);const restored=new Scheduler(saved,scheduler.now);
   assert.deepEqual(restored.peek(1),scheduler.peek(1));scheduler.reset();assert.notEqual(scheduler.data.seed,seed);assert.equal(scheduler.data.selected,1);
 });
-test('single-file boundaries loop from zero without using the file on another channel',()=>{
+test('single-file boundaries loop from zero across all content channels',()=>{
   const {scheduler,at}=setup([{id:'only',duration:10,codec:'h264'}]);const first=scheduler.peek(1);at(first.endsAt);
-  assert.ok(scheduler.peek(1).position<1e-6);unique(scheduler.guide());at(first.endsAt+103000);assert.ok(Math.abs(scheduler.peek(1).position-3)<1e-5);
+  assert.ok(scheduler.peek(1).position<1e-6);
+  assert.equal(scheduler.guide().filter(r=>r.kind==='video').length,199);
+  at(first.endsAt+103000);assert.ok(Math.abs(scheduler.peek(1).position-3)<1e-5);
 });
 test('catching up after long standby preserves seed, channel selection, and guide clock',()=>{
   const {scheduler,advance}=setup();
