@@ -1,0 +1,241 @@
+{
+  "parts": {
+    "base": {
+      "valid_solid": true,
+      "watertight_mesh": true,
+      "components": 1,
+      "facets": 21264,
+      "orientation": "floor_down",
+      "bounds_mm": [
+        190.0,
+        120.0,
+        39.0
+      ],
+      "volume_mm3": 103780.58
+    },
+    "lid": {
+      "valid_solid": true,
+      "watertight_mesh": true,
+      "components": 1,
+      "facets": 17060,
+      "orientation": "top_down",
+      "bounds_mm": [
+        190.0,
+        120.0,
+        10.8
+      ],
+      "volume_mm3": 68841.32
+    },
+    "fascia": {
+      "valid_solid": true,
+      "watertight_mesh": true,
+      "components": 1,
+      "facets": 14272,
+      "orientation": "front_down",
+      "bounds_mm": [
+        178.0,
+        31.4,
+        5.4
+      ],
+      "volume_mm3": 7616.35
+    },
+    "display_blank": {
+      "valid_solid": true,
+      "watertight_mesh": true,
+      "components": 1,
+      "facets": 1052,
+      "orientation": "back_down",
+      "bounds_mm": [
+        63.0,
+        23.0,
+        2.8
+      ],
+      "volume_mm3": 3346.89
+    },
+    "display_retainer": {
+      "valid_solid": true,
+      "watertight_mesh": true,
+      "components": 1,
+      "facets": 1044,
+      "orientation": "back_down",
+      "bounds_mm": [
+        76.0,
+        4.4,
+        4.8
+      ],
+      "volume_mm3": 1130.12
+    },
+    "carrier_power": {
+      "valid_solid": true,
+      "watertight_mesh": true,
+      "components": 1,
+      "facets": 1632,
+      "orientation": "front_down",
+      "bounds_mm": [
+        22.0,
+        33.3,
+        22.0
+      ],
+      "volume_mm3": 1332.04
+    },
+    "carrier_channels": {
+      "valid_solid": true,
+      "watertight_mesh": true,
+      "components": 1,
+      "facets": 2140,
+      "orientation": "front_down",
+      "bounds_mm": [
+        22.0,
+        33.3,
+        22.0
+      ],
+      "volume_mm3": 1258.76
+    },
+    "ir_keeper": {
+      "valid_solid": true,
+      "watertight_mesh": true,
+      "components": 1,
+      "facets": 60,
+      "orientation": "back_down",
+      "bounds_mm": [
+        12.0,
+        11.4,
+        7.1
+      ],
+      "volume_mm3": 214.27
+    },
+    "key_power": {
+      "valid_solid": true,
+      "watertight_mesh": true,
+      "components": 1,
+      "facets": 1716,
+      "orientation": "back_down",
+      "bounds_mm": [
+        16.2,
+        11.2,
+        4.0
+      ],
+      "volume_mm3": 502.88
+    },
+    "key_up": {
+      "valid_solid": true,
+      "watertight_mesh": true,
+      "components": 1,
+      "facets": 1064,
+      "orientation": "back_down",
+      "bounds_mm": [
+        16.2,
+        11.2,
+        4.0
+      ],
+      "volume_mm3": 503.25
+    },
+    "key_down": {
+      "valid_solid": true,
+      "watertight_mesh": true,
+      "components": 1,
+      "facets": 1064,
+      "orientation": "back_down",
+      "bounds_mm": [
+        16.2,
+        11.2,
+        4.0
+      ],
+      "volume_mm3": 503.25
+    },
+    "button_fit_jig": {
+      "valid_solid": true,
+      "watertight_mesh": true,
+      "components": 1,
+      "facets": 2856,
+      "orientation": "floor_down",
+      "bounds_mm": [
+        36.0,
+        34.0,
+        35.7
+      ],
+      "volume_mm3": 5044.65
+    },
+    "adhesive_foot": {
+      "valid_solid": true,
+      "watertight_mesh": true,
+      "components": 1,
+      "facets": 524,
+      "orientation": "floor_down",
+      "bounds_mm": [
+        16.0,
+        16.0,
+        3.0
+      ],
+      "volume_mm3": 744.82
+    }
+  },
+  "clearances": {
+    "plastic_overlap_mm3": {},
+    "hardware_overlap_mm3": {},
+    "key_travel_checked_mm": [
+      0,
+      0.4,
+      0.8,
+      1.2
+    ],
+    "carrier_adjustment_checked_mm": [
+      -2.5,
+      0,
+      2.5
+    ],
+    "ir_keeper_lift_checked_mm": [
+      0,
+      2,
+      5,
+      10,
+      15
+    ],
+    "nut_diameter_mm": 14,
+    "wire_envelope_diameter_length_mm": [
+      12,
+      20.6
+    ],
+    "sd_extraction_clear": true,
+    "future_display_bay_mm": [
+      70,
+      14,
+      27.5
+    ]
+  },
+  "warning": "CAD checked only. Print button jig first; physical fit and thermal tests remain.",
+  "assembly": {
+    "width_depth_height_mm": [
+      190,
+      120,
+      42
+    ],
+    "pcb_holes_xy_mm": [
+      [
+        15.0,
+        113.3
+      ],
+      [
+        15.0,
+        90.3
+      ],
+      [
+        73.0,
+        113.3
+      ],
+      [
+        73.0,
+        90.3
+      ]
+    ],
+    "pcb_standoffs_mm": 9.16,
+    "pcb_bottom_z_mm": 11.56,
+    "front_key_protrusion_mm": 1,
+    "display_opening_mm": [
+      58,
+      18
+    ],
+    "sensor": "Bare TSOP4838; 6 x 6.95 x 5.6 mm nominal body; eye faces front; legs down",
+    "native_ports": "rear mini-HDMI and two micro-USB; left recessed microSD"
+  }
+}

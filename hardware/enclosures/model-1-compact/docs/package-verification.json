@@ -1,0 +1,11 @@
+{
+  "model": "model-1-compact",
+  "post_height_mm": 9.16,
+  "archive": "channelbox-model-1-compact.zip",
+  "bytes": 5551314,
+  "sha256": "e0a4200eed18a9c5afbf98929948e4cb78992001c6026ad6ea09dcf1e4038089",
+  "stl_count": 7,
+  "entries": 44,
+  "all_archive_hashes_verified": true,
+  "physical_print_tested": false
+}

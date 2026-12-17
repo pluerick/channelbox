@@ -1,0 +1,56 @@
+{
+  "revision": "Model 2 / revision B / 9.16 mm Pi posts",
+  "width": 190,
+  "depth": 120,
+  "height": 42,
+  "wall": 2.4,
+  "floor": 2.4,
+  "lid": 3.0,
+  "corner_radius": 3.5,
+  "pcb_origin_x": 11.5,
+  "pcb_port_edge_y": 116.8,
+  "pcb_standoff_height": 9.16,
+  "pcb_thickness": 1.6,
+  "lid_fit_clearance": 0.35,
+  "switch_mount_hole": 7.2,
+  "switch_panel_y": 7.0,
+  "switch_panel_thickness": 1.8,
+  "switch_adjustment": 2.5,
+  "key_width": 13.0,
+  "key_height": 8.0,
+  "key_clearance_per_side": 0.3,
+  "key_travel_check": 1.2,
+  "sd_center_y": 101.8,
+  "sd_board_clearance": 1.0,
+  "sd_window_bottom": 3.4,
+  "sd_window_width": 14.4,
+  "sd_window_height": 18.0,
+  "sd_mouth_width": 20.0,
+  "sd_mouth_height": 21.0,
+  "display_center_x": 75.0,
+  "display_center_z": 23.0,
+  "display_opening_width": 58.0,
+  "display_opening_height": 18.0,
+  "ir_center_x": 126.0,
+  "ir_center_z": 23.0,
+  "ir_body_width": 6.0,
+  "ir_body_height": 6.95,
+  "ir_body_depth": 5.6,
+  "controls": [
+    {
+      "name": "power",
+      "x": 22.0,
+      "z": 21.0
+    },
+    {
+      "name": "up",
+      "x": 168.0,
+      "z": 28.0
+    },
+    {
+      "name": "down",
+      "x": 168.0,
+      "z": 12.0
+    }
+  ]
+}

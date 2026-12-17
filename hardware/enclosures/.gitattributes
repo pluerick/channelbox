@@ -1,0 +1,5 @@
+**/exports/*.stl binary
+**/exports/*.step binary
+**/exports/*.FCStd binary
+**/exports/*.3mf binary
+**/*.zip binary

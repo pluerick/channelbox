@@ -1,0 +1,219 @@
+{
+  "base": {
+    "solid_valid": true,
+    "solid_count": 1,
+    "mesh_closed": true,
+    "mesh_components": 1,
+    "non_manifold_edges": false,
+    "normal_orientation_issues": false,
+    "triangles": 29166,
+    "volume_mm3": 42352.224,
+    "print_bounds_mm": [
+      88.0,
+      68.0,
+      35.6
+    ]
+  },
+  "lid": {
+    "solid_valid": true,
+    "solid_count": 1,
+    "mesh_closed": true,
+    "mesh_components": 1,
+    "non_manifold_edges": false,
+    "normal_orientation_issues": false,
+    "triangles": 22786,
+    "volume_mm3": 14000.703,
+    "print_bounds_mm": [
+      88.0,
+      68.0,
+      4.4
+    ]
+  },
+  "switch_fit_coupon": {
+    "solid_valid": true,
+    "solid_count": 1,
+    "mesh_closed": true,
+    "mesh_components": 1,
+    "non_manifold_edges": false,
+    "normal_orientation_issues": false,
+    "triangles": 7196,
+    "volume_mm3": 5649.871,
+    "print_bounds_mm": [
+      76.0,
+      16.0,
+      24.0
+    ]
+  },
+  "ir_fit_coupon": {
+    "solid_valid": true,
+    "solid_count": 1,
+    "mesh_closed": true,
+    "mesh_components": 1,
+    "non_manifold_edges": false,
+    "normal_orientation_issues": false,
+    "triangles": 348,
+    "volume_mm3": 2550.701,
+    "print_bounds_mm": [
+      25.0,
+      16.0,
+      25.0
+    ]
+  },
+  "screw_fit_coupon": {
+    "solid_valid": true,
+    "solid_count": 1,
+    "mesh_closed": true,
+    "mesh_components": 1,
+    "non_manifold_edges": false,
+    "normal_orientation_issues": false,
+    "triangles": 11352,
+    "volume_mm3": 12535.83,
+    "print_bounds_mm": [
+      66.0,
+      24.0,
+      8.0
+    ]
+  },
+  "base_heatset_optional": {
+    "solid_valid": true,
+    "solid_count": 1,
+    "mesh_closed": true,
+    "mesh_components": 1,
+    "non_manifold_edges": false,
+    "normal_orientation_issues": false,
+    "triangles": 29166,
+    "volume_mm3": 42223.796,
+    "print_bounds_mm": [
+      88.0,
+      68.0,
+      35.6
+    ]
+  },
+  "insert_fit_coupon_optional": {
+    "solid_valid": true,
+    "solid_count": 1,
+    "mesh_closed": true,
+    "mesh_components": 1,
+    "non_manifold_edges": false,
+    "normal_orientation_issues": false,
+    "triangles": 8454,
+    "volume_mm3": 10832.678,
+    "print_bounds_mm": [
+      58.0,
+      24.0,
+      8.0
+    ]
+  },
+  "assembly": {
+    "external_mm": [
+      88.0,
+      68.0,
+      38.0
+    ],
+    "pcb_mm": [
+      65,
+      30,
+      1.6
+    ],
+    "mount_pattern_mm": [
+      58,
+      23
+    ],
+    "ir_window_mm": [
+      6.4,
+      8.2
+    ],
+    "ir_window_center_xz_mm": [
+      44.0,
+      18.0
+    ],
+    "ir_mount": "Adhesive cradle; bare TSOP4838; leads downward",
+    "ir_body_mm": [
+      6.0,
+      6.95,
+      5.6
+    ],
+    "ir_pocket_internal_mm": [
+      6.8,
+      6.0
+    ],
+    "mount_centers_mm": [
+      [
+        15.0,
+        61.3
+      ],
+      [
+        15.0,
+        38.3
+      ],
+      [
+        73.0,
+        61.3
+      ],
+      [
+        73.0,
+        38.3
+      ]
+    ],
+    "pcb_bottom_mm": 11.56,
+    "button_holes_mm": 7.2,
+    "sd_access": {
+      "mouth_width_height_mm": [
+        20.0,
+        21.0
+      ],
+      "inner_window_width_height_mm": [
+        14.4,
+        18.0
+      ],
+      "window_bottom_mm": 3.4,
+      "outside_recess_depth_mm": 8.1,
+      "inner_frame_to_pcb_gap_mm": 1.0,
+      "extraction_path_overlap_mm3": 0.0,
+      "rear_screw_boss_cut_mm3": 0.0
+    },
+    "controls_xz_mm": {
+      "power": [
+        20.0,
+        18.0
+      ],
+      "up": [
+        68.0,
+        26.0
+      ],
+      "down": [
+        68.0,
+        10.0
+      ]
+    },
+    "front_labels": [
+      "power symbol",
+      "CH+",
+      "CH-"
+    ],
+    "ir_label": false,
+    "channel_center_spacing_mm": 16.0,
+    "switch_nut_envelopes_clear": true,
+    "base_lid_overlap_mm3": 0.0,
+    "hardware_overlap_mm3": {
+      "Zero2_PCB_reference": 0.0,
+      "MicroSD_card_reference": 0.0,
+      "MiniHDMI_reference": 0.0,
+      "USB_data_reference": 0.0,
+      "USB_power_reference": 0.0,
+      "CPU_reference": 0.0,
+      "Heatsink_10mm_reference": 0.0,
+      "GPIO_wire_space_reference": 0.0,
+      "IR_TSOP4838_reference": 0.0,
+      "IR_lens_reference": 0.0,
+      "Switch_power_body_reference": 0.0,
+      "Switch_power_cap_reference": 0.0,
+      "Switch_up_body_reference": 0.0,
+      "Switch_up_cap_reference": 0.0,
+      "Switch_down_body_reference": 0.0,
+      "Switch_down_cap_reference": 0.0
+    },
+    "fit_status": "CAD clearance checked; physical fit and thermal testing remain",
+    "printer": "Ender 3; use supplied orientations and your printer profile"
+  }
+}

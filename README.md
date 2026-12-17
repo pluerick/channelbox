@@ -4,8 +4,12 @@
 
 - [Photo pinout and soldering diagram](docs/wiring.md): the Pi mounted in the
   enclosure, physical pin numbers, separate grounds, and IR receiver legs.
-- [3D-printable enclosure and editable CAD](hardware/enclosure/README.md):
-  revision E, with improved SD-card access and 10% taller Pi mounting posts.
+- [Model 1 - compact enclosure](hardware/enclosures/model-1-compact/README.md):
+  enlarged recessed SD-card opening, 88 x 68 x 38 mm.
+- [Model 2 - retro cable box](hardware/enclosures/model-2-cable-box/README.md):
+  rectangular keys and removable display blank, 190 x 120 x 42 mm.
+- Both models now have **9.16 mm Pi posts**, raised another 3 mm. See the
+  [enclosure catalogue and separate downloads](hardware/enclosures/README.md).
 
 ## Install on a new Raspberry Pi (one command)
 

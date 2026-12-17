@@ -1,0 +1,5 @@
+# Each model is an independently downloadable release, despite root *.zip rule.
+!model-1-compact/channelbox-model-1-compact.zip
+!model-2-cable-box/channelbox-model-2-cable-box.zip
+**/render_meshes.json
+**/*.FCStd1

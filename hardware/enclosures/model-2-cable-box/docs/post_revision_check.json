@@ -1,0 +1,101 @@
+{
+  "post_height_before_mm": 6.16,
+  "post_height_after_mm": 9.16,
+  "increase_mm": 3.0,
+  "pcb_lower_face_z_mm": 11.56,
+  "mount_hole_centres_xy_mm": [
+    [
+      15.0,
+      113.3
+    ],
+    [
+      15.0,
+      90.3
+    ],
+    [
+      73.0,
+      113.3
+    ],
+    [
+      73.0,
+      90.3
+    ]
+  ],
+  "mount_hole_diameter_mm": 2.2,
+  "only_four_post_tops_changed": true,
+  "port_openings_unchanged": true,
+  "lid_geometry_unchanged": true,
+  "step_parts": {
+    "adhesive_foot.step": {
+      "difference_mm3": 0.0,
+      "unexpected_difference_mm3": 0.0
+    },
+    "base.step": {
+      "difference_mm3": 321.879887,
+      "unexpected_difference_mm3": 0.0
+    },
+    "button_fit_jig.step": {
+      "difference_mm3": 0.0,
+      "unexpected_difference_mm3": 0.0
+    },
+    "carrier_channels.step": {
+      "difference_mm3": 0.0,
+      "unexpected_difference_mm3": 0.0
+    },
+    "carrier_power.step": {
+      "difference_mm3": 0.0,
+      "unexpected_difference_mm3": 0.0
+    },
+    "channelbox_retro_assembly.step": {
+      "difference_mm3": 321.879887,
+      "unexpected_difference_mm3": 0.0
+    },
+    "display_blank.step": {
+      "difference_mm3": 0.0,
+      "unexpected_difference_mm3": 0.0
+    },
+    "display_retainer.step": {
+      "difference_mm3": 0.0,
+      "unexpected_difference_mm3": 0.0
+    },
+    "fascia.step": {
+      "difference_mm3": 0.0,
+      "unexpected_difference_mm3": 0.0
+    },
+    "ir_keeper.step": {
+      "difference_mm3": 0.0,
+      "unexpected_difference_mm3": 0.0
+    },
+    "key_down.step": {
+      "difference_mm3": 0.0,
+      "unexpected_difference_mm3": 0.0
+    },
+    "key_power.step": {
+      "difference_mm3": 0.0,
+      "unexpected_difference_mm3": 0.0
+    },
+    "key_up.step": {
+      "difference_mm3": 0.0,
+      "unexpected_difference_mm3": 0.0
+    },
+    "lid.step": {
+      "difference_mm3": 0.0,
+      "unexpected_difference_mm3": 0.0
+    }
+  },
+  "inverted_bare_board_connector_checks": {
+    "mini_hdmi": {
+      "overlap_mm3": 0.0,
+      "body_lower_edge_z_mm": 8.36
+    },
+    "usb_data": {
+      "overlap_mm3": 0.0,
+      "body_lower_edge_z_mm": 8.76
+    },
+    "usb_power": {
+      "overlap_mm3": 0.0,
+      "body_lower_edge_z_mm": 8.76
+    }
+  },
+  "limitations": "Simplified connector bodies checked; cable mouldings and physical screw/print fit still need testing."
+}

@@ -60,9 +60,15 @@ over Wi-Fi. Configure remote learning in the web interface; see [IR setup](../IR
 
 ## Printable enclosure
 
-The [enclosure files and editable CAD](../hardware/enclosure/README.md) include
-the enlarged SD-card access and the revision E Pi posts, raised by 10% while
-retaining the mounting-hole centres and diameters.
+The [enclosure catalogue](../hardware/enclosures/README.md) has two separate designs:
+
+- [Model 1 - compact case with enlarged SD access](../hardware/enclosures/model-1-compact/README.md)
+- [Model 2 - retro cable box with a removable display blank](../hardware/enclosures/model-2-cable-box/README.md)
+
+Both now have **9.16 mm Pi posts**, raised another 3 mm, with mounting-hole
+centres and diameters retained. This page's photograph shows Model 1's inverted
+board. Model 2's assembly guide uses the component side up; use physical pin
+numbers rather than transferring left/right pad counts between orientations.
 
 References: [Vishay TSOP48.. pinout](https://www.vishay.com/docs/82459/tsop48.pdf)
 and [Raspberry Pi GPIO documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#gpio).

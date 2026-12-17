@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="880" viewBox="0 0 1200 880">
+<rect width="1200" height="880" fill="#f8f6ef"/>
+<style>text{font-family:Segoe UI,Arial,sans-serif;fill:#263632;font-size:16px}.h{font-size:26px;font-weight:700}.s{font-size:18px;font-weight:600}.part{fill:#e2e7d7;stroke:#263632;stroke-width:1.8}.hidden{fill:none;stroke:#91a187;stroke-dasharray:5 4}</style>
+<text x="55" y="55" class="h" text-anchor="start">CHANNELBOX / ZERO 2 W / MODEL 1 / REVISION F / TSOP4838</text>
+<text x="55" y="88" class="" text-anchor="start">Millimetres. Printed shell 88 x 68 x 38; buttons, screw heads and rubber feet protrude beyond this envelope.</text>
+<text x="80" y="130" class="s" text-anchor="start">TOP / FRONT AT BOTTOM</text>
+<rect x="80" y="165" width="352.0" height="272.0" rx="22.0" class="part"/>
+<rect x="126.0" y="177.8" width="260" height="120" rx="12" class="hidden"/>
+<circle cx="140.0" cy="191.8" r="5.5" class="hidden"/>
+<circle cx="140.0" cy="283.8" r="5.5" class="hidden"/>
+<circle cx="372.0" cy="191.8" r="5.5" class="hidden"/>
+<circle cx="372.0" cy="283.8" r="5.5" class="hidden"/>
+<circle cx="102.0" cy="415.0" r="13.0" class="hidden"/>
+<circle cx="410.0" cy="415.0" r="13.0" class="hidden"/>
+<circle cx="102.0" cy="187.0" r="13.0" class="hidden"/>
+<circle cx="410.0" cy="187.0" r="13.0" class="hidden"/>
+<rect x="192.0" y="265.4" width="128" height="7.2" rx="3.6" class="part"/>
+<rect x="192.0" y="249.4" width="128" height="7.2" rx="3.6" class="part"/>
+<rect x="192.0" y="233.4" width="128" height="7.2" rx="3.6" class="part"/>
+<rect x="192.0" y="217.4" width="128" height="7.2" rx="3.6" class="part"/>
+<rect x="192.0" y="201.4" width="128" height="7.2" rx="3.6" class="part"/>
+<text x="256.0" y="377.0" class="s" text-anchor="middle">CHANNELBOX</text>
+<text x="80" y="475" class="" text-anchor="start">PCB outline: 65 x 30. Hole centres: 58 x 23.</text>
+<text x="80" y="504" class="" text-anchor="start">Mounting holes are 3.5 from each PCB edge.</text>
+<text x="650" y="130" class="s" text-anchor="start">REAR / VIEWED FROM OUTSIDE</text>
+<rect x="650" y="165" width="352.0" height="152.0" rx="4" class="part"/>
+<polygon points="868.4,287.4 944.4,287.4 944.4,259.0 930.4,245.0 882.4,245.0 868.4,259.0" fill="#f8f6ef" stroke="#263632"/>
+<polygon points="711.2,287.4 819.2,287.4 819.2,259.0 805.2,245.0 725.2,245.0 711.2,259.0" fill="#f8f6ef" stroke="#263632"/>
+<text x="906.4" y="345.0" class="" text-anchor="middle">MINI HDMI</text>
+<text x="740.0" y="153" class="" text-anchor="middle">PWR</text>
+<text x="790.4" y="345.0" class="" text-anchor="middle">USB</text>
+<text x="650" y="382" class="" text-anchor="start">Use the micro-USB socket marked PWR for power.</text>
+<text x="650" y="409" class="" text-anchor="start">The TV cable is MINI-HDMI to full-size HDMI.</text>
+<text x="650" y="451" class="" text-anchor="start">PCB lower face: 11.56 above enclosure underside.</text>
+<text x="650" y="480" class="" text-anchor="start">Floor, walls and lid: 2.4. Lid lip clearance: 0.35/side.</text>
+<text x="650" y="509" class="" text-anchor="start">Switch nut panel: 1.8; nut relief diameter: 14.</text>
+<text x="80" y="557" class="s" text-anchor="start">FRONT / THREE PANEL-MOUNT SWITCHES</text>
+<rect x="80" y="580" width="352.0" height="152.0" rx="4" class="part"/>
+<circle cx="160.0" cy="660.0" r="14.4" class="hidden"/>
+<polygon points="153.117,688.170 152.509,688.625 151.932,689.117 151.386,689.645 150.875,690.207 150.401,690.799 149.965,691.420 149.569,692.068 149.214,692.740 148.903,693.432 148.637,694.143 148.416,694.869 148.241,695.608 148.113,696.356 148.033,697.111 148.001,697.869 148.016,698.628 148.080,699.384 148.192,700.135 148.350,700.878 148.555,701.608 148.806,702.325 149.102,703.024 149.442,703.703 149.823,704.359 150.246,704.990 150.707,705.592 151.206,706.165 151.740,706.704 152.307,707.209 152.904,707.677 153.530,708.107 154.182,708.495 154.858,708.842 155.553,709.146 156.267,709.405 156.995,709.618 157.736,709.784 158.486,709.904 159.241,709.976 160.000,710.000 160.759,709.976 161.514,709.904 162.264,709.784 163.005,709.618 163.733,709.405 164.447,709.146 165.142,708.842 165.818,708.495 166.470,708.107 167.096,707.677 167.693,707.209 168.260,706.704 168.794,706.165 169.293,705.592 169.754,704.990 170.177,704.359 170.558,703.703 170.898,703.024 171.194,702.325 171.445,701.608 171.650,700.878 171.808,700.135 171.920,699.384 171.984,698.628 171.999,697.869 171.967,697.111 171.887,696.356 171.759,695.608 171.584,694.869 171.363,694.143 171.097,693.432 170.786,692.740 170.431,692.068 170.035,691.420 169.599,690.799 169.125,690.207 168.614,689.645 168.068,689.117 167.491,688.625 166.883,688.170 164.818,691.119 165.243,691.438 165.648,691.782 166.030,692.152 166.387,692.545 166.720,692.959 167.025,693.394 167.302,693.848 167.550,694.318 167.768,694.802 167.954,695.300 168.109,695.808 168.231,696.325 168.321,696.849 168.377,697.377 168.400,697.908 168.388,698.440 168.344,698.969 168.266,699.495 168.155,700.014 168.011,700.526 167.835,701.027 167.628,701.517 167.391,701.992 167.124,702.451 166.828,702.893 166.505,703.315 166.156,703.715 165.782,704.093 165.385,704.447 164.967,704.774 164.529,705.075 164.072,705.347 163.600,705.590 163.113,705.802 162.613,705.983 162.103,706.132 161.585,706.249 161.060,706.333 160.531,706.383 160.000,706.400 159.469,706.383 158.940,706.333 158.415,706.249 157.897,706.132 157.387,705.983 156.887,705.802 156.400,705.590 155.928,705.347 155.471,705.075 155.033,704.774 154.615,704.447 154.218,704.093 153.844,703.715 153.495,703.315 153.172,702.893 152.876,702.451 152.609,701.992 152.372,701.517 152.165,701.027 151.989,700.526 151.845,700.014 151.734,699.495 151.656,698.969 151.612,698.440 151.600,697.908 151.623,697.377 151.679,696.849 151.769,696.325 151.891,695.808 152.046,695.300 152.232,694.802 152.450,694.318 152.698,693.848 152.975,693.394 153.280,692.959 153.613,692.545 153.970,692.152 154.352,691.782 154.757,691.438 155.182,691.119" fill="#263632"/><rect x="158.300" y="683.400" width="3.400" height="14.600" fill="#263632"/>
+<circle cx="352.0" cy="628.0" r="14.4" class="hidden"/>
+<text x="304.0" y="632.0" class="" text-anchor="middle">CH+</text>
+<circle cx="352.0" cy="692.0" r="14.4" class="hidden"/>
+<text x="304.0" y="696.0" class="" text-anchor="middle">CH-</text>
+<rect x="243.2" y="643.6" width="25.6" height="32.8" rx="0" class="part"/>
+<text x="80" y="765" class="" text-anchor="start">Power X20/Z18; CH+ X68/Z26; CH- X68/Z10.</text>
+<text x="80" y="793" class="" text-anchor="start">Buttons: 7.2 diameter. Sensor window: X44/Z18, unlabelled.</text>
+<text x="650" y="578" class="s" text-anchor="start">FASTENERS</text>
+<text x="650" y="611" class="" text-anchor="start">4 x M2.5 x 6 board screws; 2.2 printed pilots.</text>
+<text x="650" y="644" class="" text-anchor="start">4 x M3 x 6 countersunk lid screws; 2.6 pilots.</text>
+<text x="650" y="677" class="" text-anchor="start">Optional heat-set base: 4.2 insert pilots, 5 deep.</text>
+<text x="650" y="710" class="" text-anchor="start">Nominal optional inserts: M3, 4.6 outside x 4 long.</text>
+<text x="55" y="840" class="" text-anchor="start">Print fit coupons first. Meshes/CAD checked; physical fit, cable clearance, Wi-Fi and thermal testing remain.</text>
+</svg>

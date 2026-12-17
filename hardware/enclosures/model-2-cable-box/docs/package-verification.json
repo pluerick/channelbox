@@ -1,0 +1,11 @@
+{
+  "model": "model-2-cable-box",
+  "post_height_mm": 9.16,
+  "archive": "channelbox-model-2-cable-box.zip",
+  "bytes": 3382677,
+  "sha256": "eae63d16cb4d38f08fe25efd8f508ded3bcfabf0cb5c089ebc1cd7494d6ae081",
+  "stl_count": 13,
+  "entries": 49,
+  "all_archive_hashes_verified": true,
+  "physical_print_tested": false
+}
