@@ -7,10 +7,12 @@ export class DevicePlayer {
     this.backend='local-pi';this.settings={fullscreen:true};this.error='';this.current=null;
     this.session=randomUUID();this.sequence=0;this.revision=randomUUID();this.pending=false;
     this.feedback={channel:1,title:'Ready',power:false,kind:'empty'};this.lastSeen=0;this.onChange=null;
+    this.systemActionPending=null;this.cpuTempC=null;this.wifiSignalDbm=null;
   }
   get connected(){return this.ready&&Date.now()-this.lastSeen<15000;}
   state(){return {backend:this.backend,connected:Boolean(this.connected),receiverVersion:this.receiverVersion,
-    error:this.error,fullscreen:true,output:'Direct H.264 playback',decoder:this.decoder||'Not reported'};}
+    error:this.error,fullscreen:true,output:'Direct H.264 playback',decoder:this.decoder||'Not reported',
+    cpuTempC:this.cpuTempC,wifiSignalDbm:this.wifiSignalDbm};}
   preview(feedback){this.feedback={...feedback};this.sequence++;this.onChange?.();}
   beginTune(feedback){this.reset();this.pending=Boolean(feedback.power);this.error='';this.preview(feedback);}
   reset(){this.current=null;this.revision=randomUUID();this.sequence++;this.onChange?.();}
@@ -22,6 +24,14 @@ export class DevicePlayer {
       this.current.input.music={...(this.current.input.music||{}),volume:clamped};
       this.sequence++;this.onChange?.();
     }
+  }
+  setSubtitles(enabled){
+    this._subtitles=Boolean(enabled);
+    this.sequence++;this.onChange?.();
+  }
+  setSystemAction(action){
+    this.systemActionPending=action==='poweroff'||action==='reboot'?action:null;
+    this.sequence++;this.onChange?.();
   }
   async empty(){this.reset();this.pending=false;this.preview({...this.feedback,kind:'empty'});}
   async standby(){this.reset();this.pending=false;this.feedback={...this.feedback,power:false};this.onChange?.();}
@@ -37,6 +47,8 @@ export class DevicePlayer {
       guideMusicStartedAt:Number.isFinite(this.current?.input?.music?.startedAt)?this.current.input.music.startedAt:0,
       guideMusicDuration:Number.isFinite(this.current?.input?.music?.duration)?this.current.input.music.duration:0,
       guideMusicVolume:Number.isFinite(this.current?.input?.music?.volume)?this.current.input.music.volume:(Number.isFinite(this.guideMusicVolume?.())?this.guideMusicVolume():100),
+      subtitles:typeof this._subtitles==='boolean'?this._subtitles:Boolean(this.subtitlesEnabled?.()),
+      systemAction:this.systemActionPending,
       feedback:this.feedback};
   }
   report(data){
@@ -45,6 +57,8 @@ export class DevicePlayer {
     const prevError=this.error;
     if(data.playId===(this.current?.id||null))this.error=typeof data.error==='string'?data.error.slice(0,1000):'';
     if(typeof data.decoder==='string')this.decoder=data.decoder.slice(0,120);
+    if(data.cpuTempC===null||Number.isFinite(data.cpuTempC))this.cpuTempC=data.cpuTempC;
+    if(data.wifiSignalDbm===null||Number.isFinite(data.wifiSignalDbm))this.wifiSignalDbm=data.wifiSignalDbm;
     if(this.error!==prevError)this.onChange?.();
   }
   close(){this.reset();}

@@ -3,8 +3,8 @@ let state, catalogue = [], page = 0, mediaLimit = 100, activeTab = 'remote', clo
 let editingSource = null;
 let renderedVersion = null;
 let irBusy = false, irSelected = null, controlEpoch = 0;
-const IR_ACTIONS = ['power','up','down',...Array.from({length:10},(_,i)=>'digit-'+i)];
-const irName = action => ({power:'Power','new-lineup':'Fresh lineup',up:'Channel up',down:'Channel down'}[action] || 'Digit '+action.slice(-1));
+const IR_ACTIONS = ['power','up','down','last','guide','subtitles',...Array.from({length:10},(_,i)=>'digit-'+i)];
+const irName = action => ({power:'Power','new-lineup':'Fresh lineup',up:'Channel up',down:'Channel down',last:'Last channel',guide:'TV Guide',subtitles:'Subtitles (CC)'}[action] || 'Digit '+action.slice(-1));
 let remoteOnly = (typeof location !== 'undefined' && (location.pathname === '/remote' || /(?:^|[?&])view=remote(?:&|$)/.test(location.search || '')));
 function applyRemoteOnly() {
   if (typeof document !== 'undefined' && document.body?.classList) document.body.classList.toggle('remote-only', remoteOnly);
@@ -83,6 +83,12 @@ function render() {
   $('screen-description').textContent = !on ? 'Press power to resume your lineup.' : current?.kind==='empty' ? 'Add more approved videos to fill this channel.' : current?.kind==='guide' ? 'Your live lineup, weather, and headlines.' : 'Already in progress. The other channels keep going.';
   $('video-info').textContent = on && current ? `${current.width || '?'} × ${current.height || '?'} · ${(current.codec || '').toUpperCase()} · ${state.player.backend.toUpperCase()}` : 'Video plays on the connected screen';
   $('power').classList.toggle('on', on); $('power-label').textContent = on ? 'Turn off' : 'Turn on';
+  const subsOn = Boolean(state.subtitles);
+  if ($('subtitles-toggle')) {
+    $('subtitles-toggle').classList.toggle('active', subsOn);
+    $('subtitles-toggle').setAttribute?.('aria-pressed', String(subsOn));
+  }
+  if ($('system-power-controls')) $('system-power-controls').hidden = development;
   $('welcome').hidden = state.mediaCount > 0 && !state.demo.running;
   $('make-demo').hidden=!development; $('make-demo').disabled = state.demo.running; $('make-demo').textContent = state.demo.running ? 'Making test signals…' : 'Create demo clips';
   const error = state.error || state.player.error || state.demo.error || (state.player.backend === 'missing' ? 'Video player missing. Install mpv, then restart ChannelBox.' : state.player.backend === 'simulation' ? 'Simulation mode: clocks work, but no video is being played.' : '');
@@ -97,6 +103,8 @@ function render() {
     return `<a class="address" href="${esc(url)}">${esc(url)}</a><a class="address" href="${esc(clean + '/remote')}">${esc(clean + '/remote')} (Phone remote)</a>`;
   }).join('') || '<p>No LAN address detected.</p>';
   const rows = [['App software', state.version], ['Display software', state.player.receiverVersion || 'Not reported'], ['Player', state.player.backend], ['Decoder',state.player.decoder||'Automatic'], ['Status', state.player.connected ? 'Connected' : 'Idle / disconnected'], ['Approved videos', state.approvedCount], ['H.264 videos', state.mediaCount], ['Skipped files', state.rejectedCount||0], ['Metadata scanner', state.tools.ffprobe ? 'Ready' : 'ffprobe missing'], ['Test clip generator', state.tools.ffmpeg ? 'Ready' : 'ffmpeg missing'], ['Network shares', state.tools.rclone ? 'Ready' : 'Run setup to add SMB support']];
+  if (Number.isFinite(state.player.cpuTempC)) rows.push(['Pi temperature', `${state.player.cpuTempC.toFixed(1)} °C (${Math.round(state.player.cpuTempC * 9 / 5 + 32)} °F)`]);
+  if (Number.isFinite(state.player.wifiSignalDbm)) rows.push(['Wi-Fi signal', `${state.player.wifiSignalDbm} dBm`]);
   if(development)rows.splice(1,1,['Environment','Windows development preview']);
   if(!development){const i=rows.findIndex(row=>row[0]==='Test clip generator');if(i>=0)rows.splice(i,1);}
   $('diagnostics').innerHTML = rows.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('');
@@ -106,7 +114,7 @@ function render() {
 function irKey(action, text) {
   return `<button type="button" data-ir-learn="${action}" aria-label="Learn ${irName(action)}"><span>${text}</span><small id="ir-code-${action}">Not assigned</small></button>`;
 }
-$('ir-handset').innerHTML = `<div class="ir-top">${irKey('power','&#x23FB;')}<div class="ir-rocker">${irKey('up','CH +')}${irKey('down','CH -')}</div></div><div class="number-pad">${[1,2,3,4,5,6,7,8,9,0].map(n=>irKey('digit-'+n,n)).join('')}</div>`;
+$('ir-handset').innerHTML = `<div class="ir-top">${irKey('power','&#x23FB;')}<div class="ir-rocker">${irKey('up','CH +')}${irKey('down','CH -')}</div></div><div class="number-pad">${[1,2,3,4,5,6,7,8,9,0].map(n=>irKey('digit-'+n,n)).join('')}</div><div class="ir-extras">${irKey('last','LAST')}${irKey('guide','GUIDE')}${irKey('subtitles','CC')}</div>`;
 function renderIr() {
   const ir=state?.ir; $('ir-setup').hidden=!ir; if(!ir)return;
   $('ir-enabled').checked=ir.enabled; $('ir-enabled').disabled=irBusy;
@@ -179,7 +187,9 @@ document.querySelectorAll('[data-tab]').forEach(button => button.addEventListene
   if (activeTab === 'library') {void loadLibrary();if(typeof refreshStorage==='function')void refreshStorage();}
 }));
 document.querySelectorAll('[data-digit]').forEach(button=>button.addEventListener('click',()=>void action('digit-'+button.dataset.digit)));
-$('guide-channel').addEventListener('click',()=>void action('tune',42));
+$('last-channel')?.addEventListener('click',()=>void action('last'));
+$('guide-channel').addEventListener('click',()=>void action('guide'));
+$('subtitles-toggle')?.addEventListener('click',()=>void action('subtitles'));
 $('weather-settings').addEventListener('submit',async event=>{event.preventDefault();try{await api('settings',{zipCode:$('zip-code').value});$('weather-result').textContent='ZIP code saved. Forecast is refreshing.';}catch(e){$('weather-result').textContent=e.message;}});
 $('guide-music-upload')?.addEventListener('click', () => { $('guide-music-file')?.click(); });
 $('guide-music-file')?.addEventListener('change', async event => {
@@ -309,6 +319,24 @@ $('power').addEventListener('click', () => action('power'));
 $('up').addEventListener('click', () => action('up'));
 $('down').addEventListener('click', () => action('down'));
 $('new-lineup').addEventListener('click', () => { toast('Schedule wiped. Starting a fresh lineup…'); void action('new-lineup'); });
+async function sendSystemPower(powerAction) {
+  if ($('system-reboot')) $('system-reboot').disabled = true;
+  if ($('system-poweroff')) $('system-poweroff').disabled = true;
+  if ($('system-power-result')) {
+    $('system-power-result').textContent = powerAction === 'poweroff'
+      ? 'Shutting down safely — wait for the green Pi LED to stop blinking before unplugging.'
+      : 'Rebooting Pi… Your channels will return in about 30 seconds.';
+  }
+  try {
+    await api('system/power', { action: powerAction });
+  } catch (e) {
+    if ($('system-power-result')) $('system-power-result').textContent = e.message;
+    if ($('system-reboot')) $('system-reboot').disabled = false;
+    if ($('system-poweroff')) $('system-poweroff').disabled = false;
+  }
+}
+$('system-reboot')?.addEventListener('click', () => { void sendSystemPower('reboot'); });
+$('system-poweroff')?.addEventListener('click', () => { void sendSystemPower('poweroff'); });
 $('remote-only-toggle')?.addEventListener('click', () => { remoteOnly = !remoteOnly; applyRemoteOnly(); });
 $('exit-remote-only')?.addEventListener('click', () => { remoteOnly = false; applyRemoteOnly(); });
 $('fullscreen').addEventListener('click', async () => { try { await api('fullscreen', {}); } catch (e) { toast(e.message); } });
@@ -389,8 +417,16 @@ $('make-demo').addEventListener('click', async () => { try { await api('demo', {
 $('search').addEventListener('input', () => { mediaLimit = 100; renderMedia(); });
 $('more-media').addEventListener('click', () => { mediaLimit += 100; renderMedia(); });
 document.addEventListener('keydown', event => {
-  if (event.repeat || !['ArrowUp', 'ArrowDown', 'p', 'P','0','1','2','3','4','5','6','7','8','9'].includes(event.key) || event.target.closest('input,select,textarea')) return;
-  event.preventDefault(); void action(/^[0-9]$/.test(event.key) ? 'digit-'+event.key : event.key === 'ArrowUp' ? 'up' : event.key === 'ArrowDown' ? 'down' : 'power');
+  if (event.repeat || !['ArrowUp', 'ArrowDown', 'p', 'P', 'l', 'L', 'g', 'G', 'c', 'C', '0','1','2','3','4','5','6','7','8','9'].includes(event.key) || event.target.closest('input,select,textarea')) return;
+  event.preventDefault();
+  const mapped = /^[0-9]$/.test(event.key) ? 'digit-' + event.key
+    : event.key === 'ArrowUp' ? 'up'
+    : event.key === 'ArrowDown' ? 'down'
+    : event.key === 'l' || event.key === 'L' ? 'last'
+    : event.key === 'g' || event.key === 'G' ? 'guide'
+    : event.key === 'c' || event.key === 'C' ? 'subtitles'
+    : 'power';
+  void action(mapped);
 });
 sourceFields();
 applyRemoteOnly();

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cb_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-for cb_required in app/package.json app/src/server.mjs app/scripts/configure-device.mjs app/scripts/make-demo.mjs pi/agent.py pi/guide_stream.py pi/infrared.py pi/channelbox-overlay.lua app/device/channelbox-guide.lua pi/media-helper.py pi/smb-helper.py pi/prepare-ir.sh pi/wifi-setup.py pi/ensure-identity.sh pi/prepare-image.sh pi/update-helper.py; do
+for cb_required in app/package.json app/src/server.mjs app/scripts/configure-device.mjs app/scripts/make-demo.mjs pi/agent.py pi/guide_stream.py pi/infrared.py pi/channelbox-overlay.lua app/device/channelbox-guide.lua pi/media-helper.py pi/smb-helper.py pi/prepare-ir.sh pi/wifi-setup.py pi/ensure-identity.sh pi/prepare-image.sh pi/update-helper.py pi/power-helper.py; do
   [[ -s "$cb_root/$cb_required" ]] || { echo "Incomplete installation bundle: missing $cb_required. Copy and extract the current channelbox-standalone.tar.gz, then retry. Existing services were not stopped."; exit 1; }
 done
 if [[ "$(id -u)" == 0 ]]; then
@@ -104,7 +104,7 @@ sudo chown -R root:root /opt/channelbox
 # must remain readable by the service user after ownership changes to root.
 sudo find /opt/channelbox -type d -exec chmod 0755 {} +
 sudo find /opt/channelbox -type f -exec chmod 0644 {} +
-sudo chmod 0755 /opt/channelbox/pi/media-helper.py /opt/channelbox/pi/smb-helper.py /opt/channelbox/pi/wifi-setup.py /opt/channelbox/pi/ensure-identity.sh /opt/channelbox/pi/prepare-image.sh /opt/channelbox/pi/update-helper.py
+sudo chmod 0755 /opt/channelbox/pi/media-helper.py /opt/channelbox/pi/smb-helper.py /opt/channelbox/pi/wifi-setup.py /opt/channelbox/pi/ensure-identity.sh /opt/channelbox/pi/prepare-image.sh /opt/channelbox/pi/update-helper.py /opt/channelbox/pi/power-helper.py
 sudo install -m 0755 "$cb_root/pi/prepare-ir.sh" /opt/channelbox-client/prepare-ir.sh
 cb_decoder=''; cb_hwdec='auto-safe'
 cb_hwdec_help="$(mpv --hwdec=help 2>/dev/null || true)"
@@ -118,7 +118,7 @@ fi
 sudo /opt/channelbox/pi/ensure-identity.sh
 "$cb_node" /opt/channelbox/app/scripts/configure-device.mjs /var/lib/channelbox /etc/channelbox-client/config.json "$cb_decoder" "$cb_hwdec" "$cb_fresh_config"
 sudo chown -R "$cb_user:$cb_group" /var/lib/channelbox /etc/channelbox-client
-printf '%s ALL=(root) NOPASSWD: /opt/channelbox/pi/media-helper.py, /opt/channelbox/pi/smb-helper.py, /opt/channelbox/pi/update-helper.py\n' "$cb_user" > "$cb_temp/sudoers"
+printf '%s ALL=(root) NOPASSWD: /opt/channelbox/pi/media-helper.py, /opt/channelbox/pi/smb-helper.py, /opt/channelbox/pi/update-helper.py, /opt/channelbox/pi/power-helper.py\n' "$cb_user" > "$cb_temp/sudoers"
 sudo visudo -cf "$cb_temp/sudoers"
 sudo install -m 0440 "$cb_temp/sudoers" /etc/sudoers.d/channelbox-media
 sudo /opt/channelbox/pi/media-helper.py
@@ -310,7 +310,7 @@ for attempt in range(30):
     try:
         with urllib.request.urlopen('http://127.0.0.1:8779/api/health',timeout=2) as response:
             state=json.load(response)
-        if state.get('mode')=='standalone-pi' and state.get('version')=='0.5.28':break
+        if state.get('mode')=='standalone-pi' and state.get('version')=='0.5.29':break
     except OSError:pass
     time.sleep(1)
 else:raise SystemExit('The local app did not start. Check journalctl -u channelbox -u channelbox-client.')

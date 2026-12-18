@@ -34,3 +34,11 @@ body.remote-only .remote-control .number-pad>button{min-height:42px;height:100%;
 body.remote-only .guide-key{margin:0;padding:12px;font-size:14px;flex-shrink:0}
 .guide-music-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
 .guide-music-volume{margin:12px 0 6px}.guide-music-volume label{display:flex;justify-content:space-between;align-items:center;margin:0 0 6px}.guide-music-volume input[type=range]{width:100%;padding:0;border:0;background:transparent;accent-color:#52663f}.ir-selection-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.remote-utility-row{display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:8px;margin:8px 0 14px}
+.remote-utility-row button{margin:0;padding:12px 6px;font-size:12px;border-radius:12px;font-weight:600}
+.remote-utility-row .guide-key small{margin-left:4px}
+.remote-utility-row .utility-key.active{background:#52663f;border-color:#9fc16b;color:#fffef5}
+body.remote-only .remote-utility-row{margin:0;flex-shrink:0}
+body.remote-only .remote-utility-row button{padding:11px 6px;font-size:13px}
+.ir-extras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.ir-extras button{min-height:54px;font-size:14px}

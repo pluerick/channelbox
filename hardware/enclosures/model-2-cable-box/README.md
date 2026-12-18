@@ -87,7 +87,7 @@ Use **physical pin numbers** below, not counts from an ambiguous photograph. Bec
 
 | Part / wire | Pi physical pin | BCM GPIO / function |
 |---|---:|---|
-| Power switch signal | 11 | GPIO17 |
+| Power switch signal | 5 | GPIO3 (wake + shutdown; legacy pin 11 / GPIO17 still supported) |
 | Power switch ground | 9 | GND |
 | Channel-up switch signal | 13 | GPIO27 |
 | Channel-up switch ground | 14 | GND |

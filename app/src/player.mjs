@@ -13,7 +13,7 @@ export class Player {
     this.connected = this.backend === 'simulation'; this.error = ''; this.pending = new Map(); this.serial = 0;
     this.onAction = () => {}; this.livePosition = null; this.generation = 0; this.lastLaunch = 0;
     this.connection = 0; this.commandTimeout = 4000; this.lastHealth = 0;
-    this.lastPosition = null; this.lastProgress = 0; this.guideVolume = 100;
+    this.lastPosition = null; this.lastProgress = 0; this.guideVolume = 100; this.subtitles = Boolean(settings.subtitles);
   }
   state() { return { backend: this.backend, connected: this.connected, error: this.error.replace(/http:\/\/[^\s]+/g, '[network stream]'), fullscreen: Boolean(this.settings.fullscreen) }; }
   reset(error = new Error('Player connection closed.')) {
@@ -43,7 +43,8 @@ export class Player {
     if (process.platform !== 'win32') { try { fs.unlinkSync(this.ipc); } catch {} }
     const args = ['--no-config', '--idle=yes', '--force-window=immediate', '--keep-open=no', '--terminal=no',
       '--osc=no', '--input-default-bindings=no', '--input-builtin-bindings=no', '--cache=yes', '--demuxer-max-bytes=64MiB',
-      '--hwdec=auto-safe', '--title='+ (this.settings.windowTitle || 'ChannelBox'), '--autofit=960x540', `--input-ipc-server=${this.ipc}`,
+      '--hwdec=auto-safe', '--slang=eng,en', `--sid=${this.subtitles ? 'auto' : 'no'}`,
+      '--title='+ (this.settings.windowTitle || 'ChannelBox'), '--autofit=960x540', `--input-ipc-server=${this.ipc}`,
       `--input-conf=${path.join(this.root, 'device', 'input.conf')}`, this.settings.fullscreen ? '--fullscreen=yes' : '--fullscreen=no'];
     args.push('--script='+path.join(this.root,'device','channelbox-guide.lua'));
     if (process.env.CHANNELBOX_MPV_HEADLESS === '1') args.push('--vo=null', '--ao=null');
@@ -213,6 +214,12 @@ export class Player {
     this.guideVolume=vol;
     if(this.nativeGuide&&this.backend==='mpv'&&this.connected){
       await this.command(['set_property','volume',vol]).catch(()=>{});
+    }
+  }
+  async setSubtitles(enabled){
+    this.subtitles=Boolean(enabled);
+    if(this.backend==='mpv'&&this.connected){
+      await this.command(['set_property','sid',this.subtitles?'auto':'no']).catch(()=>{});
     }
   }
   async empty(){this.loading=false;await this.standby();if(this.feedback)this.preview(this.feedback);}

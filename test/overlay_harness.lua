@@ -86,6 +86,15 @@ local function run()
     tick()
     assert(layer.data:find('READY', 1, true) and layer.data:find('http://channelbox-6a55.local:8778', 1, true))
     assert(not layer.data:find('PAIRING CODE', 1, true))
+    state = {generation = 7, power = false, loading = true, splash = 'shutdown',
+             wifi = {mode = 'ap', apSsid = 'ChannelBox-6A55'},
+             channel = 7, title = 'Cheers', ass = '007 Cheers'}
+    tick()
+    assert(layer.data:find('SHUTTING DOWN SAFELY', 1, true), 'Shutdown splash must render even in standby and over wifi screens')
+    state = {generation = 8, power = true, loading = true, splash = 'reboot',
+             channel = 7, title = 'Cheers', ass = '007 Cheers'}
+    tick()
+    assert(layer.data:find('REBOOTING CHANNELBOX', 1, true), 'Reboot splash must render')
 end
 local ok, err = pcall(run)
 io.open = original_open

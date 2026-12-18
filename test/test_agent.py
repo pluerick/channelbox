@@ -538,19 +538,36 @@ class ReceiverTests(unittest.TestCase):
         class FakeButton:
             def __init__(self, pin, **kwargs):
                 self.pin = pin; self.kwargs = kwargs
-                self.when_pressed = None; self.when_held = None
+                self.when_pressed = None; self.when_held = None; self.when_released = None
                 created.append(self)
-        player = SimpleNamespace(ensure=lambda: False, command=lambda cmd: None)
+        player = SimpleNamespace(overlay_path=Path(tempfile.gettempdir()) / 'cb-test-power.json', ensure=lambda: False, command=lambda cmd: None)
         with patch.object(agent, 'local_hosts', return_value={'pi.local'}):
             receiver = agent.Agent({'server': 'http://127.0.0.1:8779', 'token': 'x', 'buttons': True}, player)
         fake_gpiozero = SimpleNamespace(Button=FakeButton)
         with patch.dict(sys.modules, {'gpiozero': fake_gpiozero}):
             receiver.setup_buttons()
-        power_btn = next(b for b in created if b.pin == 17)
-        self.assertEqual(power_btn.kwargs.get('hold_time'), 10)
-        self.assertFalse(power_btn.kwargs.get('hold_repeat'))
-        power_btn.when_held()
-        self.assertEqual(receiver.controls.get_nowait()['action'], 'new-lineup')
+        power_pins = {b.pin: b for b in created if b.pin in (3, 17)}
+        self.assertEqual(set(power_pins.keys()), {3, 17})
+        for power_btn in power_pins.values():
+            self.assertEqual(power_btn.kwargs.get('hold_time'), 4)
+            self.assertFalse(power_btn.kwargs.get('hold_repeat'))
+
+        # Short press on GPIO 3 toggles standby/power once without triggering shutdown
+        power_pins[3].when_pressed()
+        power_pins[3].when_released()
+        self.assertEqual(receiver.controls.get_nowait()['action'], 'power')
+
+        # Holding GPIO 3 (or GPIO 17) for 4s triggers safe shutdown and suppresses release power toggle
+        with patch.object(agent.subprocess, 'run') as power_run:
+            power_pins[3].when_pressed()
+            power_pins[3].when_held()
+            power_pins[3].when_released()
+            self.assertTrue(receiver.controls.empty())
+            self.assertEqual(receiver.display.splash, 'shutdown')
+            power_run.assert_called_once()
+            self.assertIn('poweroff', power_run.call_args.args[0])
+        try: player.overlay_path.unlink()
+        except OSError: pass
 
         handler = self.handler('/remote')
         with patch.object(agent.OPENER, 'open', return_value=Upstream(b'<html></html>', 'text/html')):
@@ -839,5 +856,65 @@ class ReceiverTests(unittest.TestCase):
             receiver.selection_changed_at -= 1
             receiver.apply(play_cmd)
             self.assertIn(['set_property', 'volume', 100], commands)
+
+    def test_subtitles_toggle_live_system_action_splash_and_health_parsing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            commands = []
+            player = SimpleNamespace(overlay_path=tmp / 'display.json', ensure=lambda: False, command=lambda cmd: commands.append(cmd))
+            with patch.object(agent, 'local_hosts', return_value={'pi.local'}):
+                receiver = agent.Agent({'server': 'http://127.0.0.1:8779', 'token': 'x'}, player, guide_stream=False)
+
+            play_cmd = {
+                'session': 's1', 'sequence': 1, 'revision': 'p1', 'mode': 'play',
+                'mediaPath': '/Media/show.mp4', 'position': 5, 'subtitles': False,
+                'feedback': {'power': True, 'channel': 1, 'title': 'Show'},
+            }
+            receiver.accept_instruction(play_cmd)
+            receiver.selection_changed_at -= 1
+            receiver.apply(play_cmd)
+            load_count = sum(1 for c in commands if c[0] == 'loadfile')
+
+            # Toggle subtitles ON -> sends set_property sid auto without reloading
+            receiver.accept_instruction({**play_cmd, 'sequence': 2, 'subtitles': True})
+            receiver.apply(receiver.desired)
+            self.assertEqual(sum(1 for c in commands if c[0] == 'loadfile'), load_count)
+            self.assertIn(['set_property', 'sid', 'auto'], commands)
+
+            # Toggle subtitles OFF -> sends set_property sid no
+            receiver.accept_instruction({**play_cmd, 'sequence': 3, 'subtitles': False})
+            receiver.apply(receiver.desired)
+            self.assertIn(['set_property', 'sid', 'no'], commands)
+
+            # systemAction renders shutdown splash
+            receiver.accept_instruction({**play_cmd, 'sequence': 4, 'systemAction': 'poweroff'})
+            receiver.apply(receiver.desired)
+            self.assertEqual(receiver.display.splash, 'shutdown')
+            self.assertEqual(json.loads(player.overlay_path.read_text())['splash'], 'shutdown')
+
+        # Health reader parses Linux sysfs/proc strings cleanly
+        temp_file = tmp_path = None
+        with tempfile.TemporaryDirectory() as directory:
+            temp_file = Path(directory) / 'temp'
+            wireless_file = Path(directory) / 'wireless'
+            temp_file.write_text('51234\n', encoding='utf-8')
+            wireless_file.write_text(
+                'Inter-| sta-|   Quality        |   Discarded packets\n'
+                ' face | tus | link level noise |  nwid  crypt   frag\n'
+                ' wlan0: 0000   52.  -58.  -256.        0      0      0\n',
+                encoding='utf-8',
+            )
+            orig_read = Path.read_text
+            def fake_read(self, *args, **kwargs):
+                s = str(self).replace('\\', '/')
+                if s.endswith('thermal_zone0/temp'):
+                    return temp_file.read_text(*args, **kwargs)
+                if s.endswith('proc/net/wireless'):
+                    return wireless_file.read_text(*args, **kwargs)
+                return orig_read(self, *args, **kwargs)
+            with patch.object(Path, 'read_text', fake_read):
+                cpu_c, rssi = agent.read_system_health()
+            self.assertEqual(cpu_c, 51.2)
+            self.assertEqual(rssi, -58)
 
 if __name__=='__main__':unittest.main()

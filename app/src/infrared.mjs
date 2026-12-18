@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-export const IR_ACTIONS = ['power', 'up', 'down', ...Array.from({length:10},(_,i)=>`digit-${i}`)];
+export const IR_ACTIONS = ['power', 'up', 'down', 'last', 'guide', 'subtitles', ...Array.from({length:10},(_,i)=>`digit-${i}`)];
 export const POWER_RESET_HOLD_MS = 10000;
 export const DEFAULT_IR_BINDINGS = Object.freeze({
   power: Object.freeze({ protocol: 10, scancode: '0x86050f' }),
@@ -17,7 +17,7 @@ export const DEFAULT_IR_BINDINGS = Object.freeze({
   'digit-9': Object.freeze({ protocol: 10, scancode: '0x860508' }),
   'digit-0': Object.freeze({ protocol: 10, scancode: '0x860509' }),
 });
-const defaultBindings = () => Object.fromEntries(IR_ACTIONS.map(action => [action, { ...DEFAULT_IR_BINDINGS[action] }]));
+const defaultBindings = () => Object.fromEntries(Object.entries(DEFAULT_IR_BINDINGS).map(([action, code]) => [action, { ...code }]));
 const protocolNames = { 2:'RC5', 3:'RC5X', 4:'RC5-SZ', 5:'JVC', 6:'Sony12', 7:'Sony15', 8:'Sony20', 9:'NEC', 10:'NECX', 11:'NEC32', 12:'Sanyo', 13:'MCIR2 keyboard', 14:'MCIR2 mouse', 15:'RC6-0', 16:'RC6-6A-20', 17:'RC6-6A-24', 18:'RC6-6A-32', 19:'RC6-MCE', 20:'Sharp', 21:'XMP', 23:'iMon', 24:'RC-MM12', 25:'RC-MM24', 26:'RC-MM32', 27:'Xbox DVD' };
 const IGNORED_PROTOCOLS = new Set([23]); // Protocol 23 (iMon) decodes room flicker/glitches as fake scancodes.
 export function irCode(value) {
@@ -26,7 +26,7 @@ export function irCode(value) {
 }
 const key = code => `${code.protocol}:${code.scancode}`;
 const label = code => `${protocolNames[code.protocol] || 'Protocol ' + code.protocol} / ${code.scancode}`;
-const actionName=action=>({power:'Power',up:'Channel up',down:'Channel down'}[action]||'Digit '+action.slice(-1));
+const actionName=action=>({power:'Power',up:'Channel up',down:'Channel down',last:'Last channel',guide:'TV Guide',subtitles:'Subtitles (CC)'}[action]||'Digit '+action.slice(-1));
 
 export class Infrared {
   constructor(saved = {}, { now = Date.now, save = () => {} } = {}) {
@@ -109,7 +109,7 @@ export class Infrared {
       }
       return null;
     }
-    if (held && (action.startsWith('digit-') || now - press.first < 500 || now - press.fired < 120)) return null;
+    if (held && (action.startsWith('digit-') || action === 'last' || action === 'guide' || action === 'subtitles' || now - press.first < 500 || now - press.fired < 120)) return null;
     press.fired = now; this.lastSignal.action = action; return action;
   }
 }

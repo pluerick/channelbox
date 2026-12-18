@@ -30,8 +30,31 @@ try:
 except ImportError:
     GuideStreamServer = None
 
-CLIENT_VERSION = '0.5.28'
+CLIENT_VERSION = '0.5.29'
 WIFI_STATUS_PATH = Path('/run/channelbox-wifi/status.json')
+POWER_HELPER = '/opt/channelbox/pi/power-helper.py'
+
+def read_system_health():
+    cpu_temp_c = None
+    try:
+        raw_temp = Path('/sys/class/thermal/thermal_zone0/temp').read_text(encoding='utf-8').strip()
+        if raw_temp:
+            cpu_temp_c = round(int(raw_temp) / 1000.0, 1)
+    except (OSError, ValueError):
+        pass
+    wifi_dbm = None
+    try:
+        for line in Path('/proc/net/wireless').read_text(encoding='utf-8').splitlines()[2:]:
+            parts = line.split()
+            if len(parts) >= 4 and ':' in parts[0]:
+                val = int(float(parts[3].rstrip('.')))
+                if val > 0:
+                    val -= 256
+                wifi_dbm = val
+                break
+    except (OSError, ValueError):
+        pass
+    return cpu_temp_c, wifi_dbm
 
 def log(message):
     print(f'[{time.strftime("%H:%M:%S")}] {message}', flush=True)
@@ -128,7 +151,8 @@ class Mpv:
                 '--force-rgba-osd-rendering=yes',
                 '--script=' + str(Path(__file__).with_name('channelbox-overlay.lua')),
                 '--script=' + str(Path(__file__).resolve().parents[1] / 'app/device/channelbox-guide.lua'),
-                '--script-opts=channelbox-overlay-state=' + str(self.overlay_path)]
+                '--script-opts=channelbox-overlay-state=' + str(self.overlay_path),
+                '--slang=eng,en']
         if not self.config.get('subtitles'): args.append('--sid=no')
         drm_mode = self.config.get('drm_mode', '1920x1080@60')
         if drm_mode: args.append('--drm-mode=' + str(drm_mode))
@@ -243,11 +267,23 @@ class TuningDisplay:
             self._write_display_locked()
             return True
 
+    def set_system_splash(self, splash):
+        with self.lock:
+            self.splash = str(splash)
+            self.loading = True
+            self.generation += 1
+            self.dial_generation += 1
+            self._write_display_locked()
+
     def update(self, feedback, loading, splash=None):
         with self.lock:
             feedback = dict(feedback)
             power = bool(feedback.get('power'))
-            if not (loading and power):
+            if splash in ('shutdown', 'reboot'):
+                next_splash = str(splash)
+            elif splash is None and self.splash in ('shutdown', 'reboot'):
+                next_splash = self.splash
+            elif not (loading and power):
                 next_splash = ''
             elif splash is None:
                 next_splash = self.splash
@@ -295,6 +331,10 @@ class TuningDisplay:
                 feedback.update(power=True, channel=1, title='Building fresh lineup...', digits='', splash='fresh')
                 self.update(feedback, True, splash='fresh')
                 return {'action': 'new-lineup'}
+            if action == 'guide':
+                feedback.update(power=True, channel=42, title='TV GUIDE', digits='', splash='')
+                self.update(feedback, True, splash='')
+                return {'action': 'guide'}
             return {'action': action}
 
 class Agent:
@@ -344,6 +384,8 @@ class Agent:
         self.in_guide = False
         self._guide_mode = None
         self._volume = 100
+        self._subtitles = False
+        self._power_action_pending = False
         self.rapid_flip = False
         self._last_overlay_state = (0, 0, False, '')
         self._loading_active = False
@@ -543,6 +585,24 @@ class Agent:
         self.in_guide = False
         self._guide_mode = None
 
+    def request_system_power(self, action):
+        if action not in ('poweroff', 'reboot') or self._power_action_pending:
+            return
+        self._power_action_pending = True
+        splash = 'shutdown' if action == 'poweroff' else 'reboot'
+        log(f'System {action} requested via physical control')
+        self.display.set_system_splash(splash)
+        self.wake_playback.set()
+        try:
+            self.player.command(['stop'])
+            self.player.command(['script-message', 'channelbox-overlay-refresh'])
+        except Exception:
+            pass
+        try:
+            subprocess.run(['sudo', '-n', POWER_HELPER, action], timeout=10, check=False)
+        except Exception as error:
+            log('Power helper failed: ' + str(error))
+
     def apply(self, desired):
         self.play_id = desired.get('playId')
         if self.player.ensure():
@@ -552,9 +612,22 @@ class Agent:
             self.in_guide = False
             self._guide_mode = None
             self._volume = 100
+            self._subtitles = False
             self._last_overlay_state = (-1, -1, False, '')
             self._loading_active = False
             self.player_generation += 1
+        system_action = desired.get('systemAction')
+        if system_action in ('poweroff', 'reboot'):
+            splash = 'shutdown' if system_action == 'poweroff' else 'reboot'
+            if self.display.splash != splash:
+                self.display.set_system_splash(splash)
+                try:
+                    self._clear_guide(stop_stream=False)
+                    self.player.command(['stop'])
+                except Exception:
+                    pass
+                self.player.command(['script-message', 'channelbox-overlay-refresh'])
+            return
         with self.display.lock:
             overlay_state = (self.display.generation, self.display.dial_generation, self.display.loading, self.display.splash)
         if overlay_state != self._last_overlay_state:
@@ -672,6 +745,10 @@ class Agent:
             if target_vol != self._volume:
                 self.player.command(['set_property', 'volume', target_vol])
                 self._volume = target_vol
+        want_subs = bool(desired.get('subtitles', False))
+        if want_subs != self._subtitles:
+            self.player.command(['set_property', 'sid', 'auto' if want_subs else 'no'])
+            self._subtitles = want_subs
         if desired['mode'] == 'play' and self.playing_revision != desired['revision']:
             position = optional_property(self.player, 'time-pos')
             loaded_path = optional_property(self.player, 'path')
@@ -710,14 +787,34 @@ class Agent:
     def setup_buttons(self):
         if not self.config.get('buttons', False): return
         from gpiozero import Button
-        power_button = Button(17, pull_up=True, bounce_time=.035, hold_time=10, hold_repeat=False)
-        power_button.when_pressed = lambda: self.control('power')
-        power_button.when_held = lambda: self.control('new-lineup')
-        self.buttons.append(power_button)
+        # GPIO 3 (physical pin 5) wakes the Pi from halt; GPIO 17 (pin 11) kept for legacy wiring.
+        for pin in (3, 17):
+            try:
+                power_button = Button(pin, pull_up=True, bounce_time=.035, hold_time=4, hold_repeat=False)
+                held = [False]
+                def on_press(flag=held):
+                    flag[0] = False
+                def on_hold(flag=held):
+                    flag[0] = True
+                    self.request_system_power('poweroff')
+                def on_release(flag=held):
+                    was_held = flag[0]
+                    flag[0] = False
+                    if not was_held:
+                        self.control('power')
+                power_button.when_pressed = on_press
+                power_button.when_held = on_hold
+                power_button.when_released = on_release
+                self.buttons.append(power_button)
+            except Exception as error:
+                log(f'Power button setup skipped on GPIO {pin}: {error}')
         for pin, action in ((22, 'down'), (27, 'up')):
-            button = Button(pin, pull_up=True, bounce_time=.035)
-            button.when_pressed = lambda chosen=action: self.control(chosen)
-            self.buttons.append(button)
+            try:
+                button = Button(pin, pull_up=True, bounce_time=.035)
+                button.when_pressed = lambda chosen=action: self.control(chosen)
+                self.buttons.append(button)
+            except Exception as error:
+                log(f'Button setup skipped on GPIO {pin}: {error}')
     def playback_worker(self):
         timeout_since = None
         while not self.stopping.is_set():
@@ -773,12 +870,15 @@ class Agent:
                             log(f'Playback active: {decoder}')
                     elif (self.desired or {}).get('mode') != 'play':
                         self._decoder_cache = (self.player_generation, self.playing_revision, 'Idle')
+                cpu_temp_c, wifi_dbm = read_system_health()
                 try:
                     self.api('/api/device/report', {
                         'playId': (self.desired or {}).get('playId'), 'connected': self.connected,
                         'error': self.error if self.error_revision == (self.desired or {}).get('revision') else '',
                         'ir': self.ir.status(), 'version': CLIENT_VERSION,
                         'decoder': self._decoder_cache[2],
+                        'cpuTempC': cpu_temp_c,
+                        'wifiSignalDbm': wifi_dbm,
                     })
                 except (OSError, ValueError, RuntimeError):
                     pass

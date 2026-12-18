@@ -40,20 +40,34 @@ local function render_splash(value, now)
     local bar_x1 = math.floor(390 + sweep * (500 - 140) + 0.5)
     local bar_x2 = bar_x1 + 140
     local pill_color = (math.floor(now * 2) % 2 == 0) and '&H6BDBC6&' or '&H5AAAE7&'
-    local status_text = (mode == 'fresh') and 'FRESH LINEUP · REBUILDING' or 'POWER ON · WARMING UP'
-    local headline = (mode == 'fresh')
-        and ('REBUILDING FRESH LINEUP' .. dots)
-        or string.format('TUNING CH %03d · %s%s', ch, title, dots)
-    local subline = (mode == 'fresh')
-        and 'Assigning 200 channels with live clocks'
-        or 'Resuming your station live clock'
+    local status_text = 'POWER ON · WARMING UP'
+    local headline = string.format('TUNING CH %03d · %s%s', ch, title, dots)
+    local subline = 'Resuming your station live clock'
     local hint = escape_ass(value.networkHint or '')
     local footer = (hint ~= '') and ('REMOTE: ' .. hint .. ' · CH 042 TV GUIDE') or 'LIVE CLOCKS ACTIVE · CHANNEL 042 TV GUIDE'
+    local right_badge = string.format('CH %03d', ch)
+    if mode == 'fresh' then
+        status_text = 'FRESH LINEUP · REBUILDING'
+        headline = 'REBUILDING FRESH LINEUP' .. dots
+        subline = 'Assigning 200 channels with live clocks'
+    elseif mode == 'shutdown' then
+        status_text = 'POWER OFF · SAFE SHUTDOWN'
+        headline = 'SHUTTING DOWN SAFELY' .. dots
+        subline = 'Wait for the green Pi LED to stop blinking before unplugging'
+        footer = 'PRESS POWER BUTTON (PIN 5) ANYTIME TO TURN BACK ON'
+        right_badge = 'SAFE OFF'
+    elseif mode == 'reboot' then
+        status_text = 'SYSTEM · REBOOTING'
+        headline = 'REBOOTING CHANNELBOX' .. dots
+        subline = 'Your channels will return automatically in about 30 seconds'
+        footer = 'LIVE CLOCKS & LIBRARY PRESERVED'
+        right_badge = 'REBOOT'
+    end
     return table.concat({
         '{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H161811&\\p1}m 0 0 l 1280 0 1280 720 0 720{\\p0}',
         '{\\an7\\pos(0,0)\\bord2\\shad0\\1a&HFF&\\3c&H3B463D&\\p1}m 48 36 l 1232 36 1232 684 48 684{\\p0}',
         '{\\an7\\pos(82,66)\\bord0\\shad0\\fs20\\b1\\1c' .. pill_color .. '}● ' .. status_text,
-        string.format('{\\an9\\pos(1198,58)\\bord0\\shad0\\fs34\\b1\\1c&HACE5D7&}CH %03d', ch),
+        '{\\an9\\pos(1198,58)\\bord0\\shad0\\fs34\\b1\\1c&HACE5D7&}' .. right_badge,
         '{\\an5\\pos(640,262)\\bord0\\shad0\\fs74\\b1\\1c&HEEF4F4&}cb{\\1c&H5AAAE7&}•{\\1c&HEEF4F4&} CHANNELBOX',
         '{\\an5\\pos(640,322)\\bord0\\shad0\\fs22\\fsp4\\1c&HA2B09F&}YOUR OWN LITTLE TV STATION',
         '{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H303D37&\\p1}m 390 442 l 890 442 890 452 390 452{\\p0}',
@@ -157,12 +171,14 @@ local function render()
         end
     end
     local now = mp.get_time()
-    local wifi_active = state and type(state.wifi) == 'table' and state.wifi.mode and state.wifi.mode ~= ''
-    local is_backdrop = (wifi_active and true or false) or (loading and true or false)
-    local show = wifi_active or (state and state.power and (loading or now < deadline))
+    local system_splash = state and (splash == 'shutdown' or splash == 'reboot')
+    local wifi_active = (not system_splash) and state and type(state.wifi) == 'table' and state.wifi.mode and state.wifi.mode ~= ''
+    local is_backdrop = (system_splash and true or false) or (wifi_active and true or false) or (loading and true or false)
+    local show = system_splash or wifi_active or (state and state.power and (loading or now < deadline))
     if show then
-        local data = wifi_active and render_wifi_screen(state.wifi, now)
-            or ((loading and splash ~= '') and render_splash(state, now) or ((loading and blackout or '') .. state.ass))
+        local data = system_splash and render_splash(state, now)
+            or (wifi_active and render_wifi_screen(state.wifi, now)
+            or ((loading and splash ~= '') and render_splash(state, now) or ((loading and blackout or '') .. state.ass)))
         if visible and was_backdrop and not is_backdrop then
             overlay:remove()
             previous_data = nil

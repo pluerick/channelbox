@@ -30,7 +30,17 @@ export class Controller {
       this.power=!this.power;this.freshPending=false;
       if(this.power)this.scheduler.ensure();
     }else if(action==='new-lineup'){this.scheduler.reset();this.power=true;this.freshPending=true;}
-    else if(action==='up'||action==='down'||action==='tune'){
+    else if(action==='last'){
+      if(!this.power)throw Error('Turn the TV on first.');
+      const prev=this.scheduler.data.previous;
+      if(!Number.isInteger(prev)||prev<1||prev>200||prev===this.scheduler.data.selected){this.player.preview?.(this.feedback());return;}
+      this.freshPending=false;
+      this.scheduler.tune(prev);
+    }else if(action==='guide'){
+      if(!this.power)throw Error('Turn the TV on first.');
+      this.freshPending=false;
+      this.scheduler.tune(42);
+    }else if(action==='up'||action==='down'||action==='tune'){
       if(!this.power)throw Error('Turn the TV on first.');
       if(action==='tune'&&(!Number.isInteger(number)||number<1||number>200))throw Error('Choose channel 001 through 200.');
       this.freshPending=false;

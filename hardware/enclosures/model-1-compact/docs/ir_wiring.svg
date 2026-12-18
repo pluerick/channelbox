@@ -15,7 +15,7 @@
 <text x="735" y="351">Pad 16 / GPIO23 / OUT</text><text x="735" y="431">Pad 6 / GND</text><text x="735" y="516">Pad 1 / 3.3 V / VS</text>
 <text x="95" y="575" class="head">RECEIVER PIN 1 = OUT / PIN 2 = GND / PIN 3 = VS</text>
 <text x="55" y="625">Add a 100 nF capacitor between receiver pins 3 and 2, close to the sensor.</text>
-<text x="55" y="660">Existing switches: GPIO17 / pad 11; GPIO22 / pad 15; GPIO27 / pad 13; common ground.</text>
+<text x="55" y="660">Existing switches: GPIO3 / pad 5 (legacy GPIO17 / pad 11); GPIO22 / pad 15; GPIO27 / pad 13; common ground.</text>
 <text x="55" y="707" class="small">Disconnect power before soldering. Use the correct numbered pads; a header is optional. Insulate every lead.</text>
 <text x="55" y="738" class="small">Other receiver models can use a different pinout. Confirm the TSOP4838 datasheet and part marking.</text>
 </svg>

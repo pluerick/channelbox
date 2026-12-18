@@ -21,7 +21,7 @@ The software enables internal pull-ups.
 
 | Connection | Physical pin | BCM / function | Hole in this photo |
 | --- | ---: | --- | --- |
-| Power button signal | 11 | GPIO17 | Upper row, 6th from left |
+| Power button signal | 5 | GPIO3 | Upper row, 3rd from left |
 | Power button ground | 9 | GND | Upper row, 5th from left |
 | CH+ button signal | 13 | GPIO27 | Upper row, 7th from left |
 | CH+ button ground | 14 | GND | Lower row, 7th from left |
@@ -55,8 +55,7 @@ The installed receiver currently works without a bypass capacitor. A small
 supply noise causes unreliable reception. Keep its lens clear when securing
 it in the enclosure.
 
-The power button controls ChannelBox standby; the Pi stays powered and available
-over Wi-Fi. Configure remote learning in the web interface; see [IR setup](../IR-SETUP.md).
+Short-pressing the power button toggles ChannelBox standby while keeping the Pi available over Wi-Fi. Holding the physical power button for 4 seconds initiates a safe OS shutdown so the SD card stays protected before unplugging; pressing the button again on **GPIO3 (physical pin 5)** wakes the Pi back up automatically. Older hardware wired to **GPIO17 (physical pin 11)** remains supported in software (except wake-from-halt requires pin 5 / GPIO3). Configure remote learning in the web interface; see [IR setup](../IR-SETUP.md).
 
 ## Printable enclosure
 

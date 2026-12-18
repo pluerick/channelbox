@@ -116,12 +116,28 @@ test('enabling blank IR loads standard Insignia/Roku defaults, preserves custom 
   ir.configure({ operation: 'enable', enabled: true });
   assert.equal(saves, 1);
   for (const action of IR_ACTIONS) {
-    assert.equal(ir.state().bindings[action].protocol, DEFAULT_IR_BINDINGS[action].protocol);
-    assert.equal(ir.state().bindings[action].scancode, DEFAULT_IR_BINDINGS[action].scancode);
+    if (DEFAULT_IR_BINDINGS[action]) {
+      assert.equal(ir.state().bindings[action].protocol, DEFAULT_IR_BINDINGS[action].protocol);
+      assert.equal(ir.state().bindings[action].scancode, DEFAULT_IR_BINDINGS[action].scancode);
+    } else {
+      assert.equal(ir.state().bindings[action], null);
+    }
   }
   assert.equal(ir.receive({ protocol: 10, scancode: '0x86050a', repeat: false, toggle: false }), 'up');
   now += 400;
   assert.equal(ir.receive({ protocol: 10, scancode: '0x860509', repeat: false, toggle: false }), 'digit-0');
+
+  // Optional actions like last/guide/subtitles can be taught and do not repeat when held.
+  for (const [idx, action] of ['last', 'guide', 'subtitles'].entries()) {
+    now += 400;
+    const code = '0x8605' + (0x20 + idx).toString(16);
+    ir.configure({ operation: 'learn', action });
+    ir.receive({ protocol: 10, scancode: code, repeat: false, toggle: false, learningId: ir.instruction().learningId });
+    now += 400;
+    assert.equal(ir.receive({ protocol: 10, scancode: code, repeat: false, toggle: false }), action);
+    now += 150;
+    assert.equal(ir.receive({ protocol: 10, scancode: code, repeat: true, toggle: false }), null);
+  }
 
   // Re-enabling IR when custom assignments already exist must never overwrite them.
   ir.configure({ operation: 'forget', action: 'power' });
@@ -131,12 +147,16 @@ test('enabling blank IR loads standard Insignia/Roku defaults, preserves custom 
   ir.configure({ operation: 'enable', enabled: true });
   assert.equal(ir.state().bindings.power.scancode, '0x86054b');
 
-  // Restoring defaults resets all 13 buttons back to standard codes and saves.
+  // Restoring defaults resets standard 13 buttons and clears optional buttons, saving state.
   const beforeSaves = saves;
   ir.configure({ operation: 'defaults' });
   assert.equal(saves, beforeSaves + 1);
   assert.equal(ir.state().bindings.power.scancode, DEFAULT_IR_BINDINGS.power.scancode);
   for (const action of IR_ACTIONS) {
-    assert.equal(ir.state().bindings[action].scancode, DEFAULT_IR_BINDINGS[action].scancode);
+    if (DEFAULT_IR_BINDINGS[action]) {
+      assert.equal(ir.state().bindings[action].scancode, DEFAULT_IR_BINDINGS[action].scancode);
+    } else {
+      assert.equal(ir.state().bindings[action], null);
+    }
   }
 });

@@ -230,7 +230,9 @@ export class Scheduler {
   }
   tune(number) {
     if(!Number.isInteger(number))throw new Error('Channel must be an integer.');
-    number=((number-1)%CHANNEL_COUNT+CHANNEL_COUNT)%CHANNEL_COUNT+1;this.ensure();this.data.selected=number;return this.peek(number);
+    number=((number-1)%CHANNEL_COUNT+CHANNEL_COUNT)%CHANNEL_COUNT+1;this.ensure();
+    if(this.data.selected!==number)this.data.previous=this.data.selected;
+    this.data.selected=number;return this.peek(number);
   }
   peek(number=this.data.selected,timestamp=this.now()) {
     this.ensure(timestamp);

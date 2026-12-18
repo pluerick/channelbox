@@ -42,7 +42,7 @@ An optional 100 nF bypass capacitor goes across receiver pins 3 and 2, close to
 the receiver. The current build is being tested without one.
 Keep the wires short, insulate the leads and provide strain relief. Power the
 receiver from **3.3 V** so its output is compatible with the Pi GPIO; do not feed
-a 5 V signal to GPIO23. Existing switches stay on GPIO17, GPIO22 and GPIO27.
+a 5 V signal to GPIO23. Existing switches use GPIO3 (physical pin 5; legacy GPIO17 supported), GPIO22 and GPIO27.
 
 ## Install or update standalone software
 

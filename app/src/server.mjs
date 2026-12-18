@@ -97,7 +97,7 @@ async function readBinaryBody(req, maxBytes) {
 const local = address => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
 const equal = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA || path.join(root, 'runtime'), simulate = false, remote = process.env.CHANNELBOX_DEVICE === '1', guideOptions = {}, storage:providedStorage, publicHosts = [], deferInitialSave = false, network: providedNetwork, vault: providedVault, fetchUpdate, startUpdate, updateStatusFile = UPDATE_STATUS_FILE } = {}) {
+export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA || path.join(root, 'runtime'), simulate = false, remote = process.env.CHANNELBOX_DEVICE === '1', guideOptions = {}, storage:providedStorage, publicHosts = [], deferInitialSave = false, network: providedNetwork, vault: providedVault, fetchUpdate, startUpdate, systemPower, updateStatusFile = UPDATE_STATUS_FILE } = {}) {
   const stateFile = path.join(dataDir, 'state.json');
   const catalogFile = path.join(dataDir, 'catalog.json');
   const guideMusicFile = path.join(dataDir, 'guide-music.mp3');
@@ -107,6 +107,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   const deviceToken = saved.deviceToken || randomBytes(32).toString('hex');
   const settings = { fullscreen: false, ...(saved.settings || {}), simulate };
   settings.guideMusicVolume = normalizeGuideMusicVolume(settings.guideMusicVolume, DEFAULT_GUIDE_MUSIC_VOLUME);
+  settings.subtitles = Boolean(settings.subtitles);
   const activeGuideMusicPath = () => fsSync.existsSync(guideMusicFile) ? guideMusicFile : null;
   const guideMusicOffset = (nowMs = Date.now()) => {
     const dur = settings.guideMusicDuration;
@@ -163,7 +164,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
       ...(Number.isFinite(settings.guideMusicDuration) ? { guideMusicDuration: settings.guideMusicDuration } : {}),
       guideMusicVolume: settings.guideMusicVolume,
     };
-    const stateValue={ version: 1, secret, pairingCode, lastBootId, ...(remote ? { deviceToken } : {}), settings: { fullscreen: settings.fullscreen, ...guideMusicSettings, ...guideData.settings() },
+    const stateValue={ version: 1, secret, pairingCode, lastBootId, ...(remote ? { deviceToken } : {}), settings: { fullscreen: settings.fullscreen, subtitles: settings.subtitles, ...guideMusicSettings, ...guideData.settings() },
       power: controller?.power || false, schedule: { ...scheduler.data, pool: [] }, library: libraryState, ir: infrared.data() };
     const shouldWriteCatalog = catalog || !catalogPersisted;
     const catalogValue = shouldWriteCatalog ? { version: 1, items: library.items, rejected: library.rejected } : null;
@@ -282,6 +283,13 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   };
   async function control(action, number) {
     scanPacer?.interact();
+    if (action === 'subtitles') {
+      settings.subtitles = !settings.subtitles;
+      save();
+      await player.setSubtitles?.(settings.subtitles);
+      notifyDevice();
+      return;
+    }
     controller.action(action, number);
     if (action === 'power' && !controller.power) usbAutoPlayPending = false;
     if (!controller.power && deferredScan && library.sources.length) {
@@ -349,7 +357,8 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
     const addresses = currentAddresses();
     const host = os.hostname().toLowerCase();
     const controlUrls = remote ? [`http://${host}.local:8778/`, ...addresses.map(ip=>`http://${ip}:8778/`)] : [];
-    return { now: Date.now(), environment:development?'development':remote?'standalone-pi':'local', power: controller.power, selected: scheduler.data.selected, keypad:controller.feedback().digits,
+    return { now: Date.now(), environment:development?'development':remote?'standalone-pi':'local', power: controller.power, selected: scheduler.data.selected, previous: scheduler.data.previous || null, keypad:controller.feedback().digits,
+      subtitles: Boolean(settings.subtitles),
       current: enrich(scheduler.peek()), channels: scheduler.guide().map(enrich), player: player.state(),
       error: controller.error, mediaCount: library.items.length, approvedCount: library.pool().length,
       sources: publicSources(), scan: library.status, rejectedCount:library.rejected.length, demo: { running: demoRunning, error: demoError },
@@ -389,6 +398,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   player.guideMusicPath=activeGuideMusicPath;
   player.guideMusicInfo=guideMusicInfo;
   player.guideMusicVolume=()=>settings.guideMusicVolume;
+  player.subtitlesEnabled=()=>Boolean(settings.subtitles);
   let guideSignature='';
   player.prepareGuide=()=>{const value=guideSnapshot(),signature=JSON.stringify([value.channels,value.online,value.scroll,Math.floor(value.now/60000)]);if(signature!==guideSignature){writeJSON(player.guidePath,value,{backup:false,sync:false});guideSignature=signature;}};
   const server = http.createServer(async (req, res) => {
@@ -525,6 +535,30 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
         if (endpoint === '/api/update/install') {
           const result = await launchUpdateInstaller();
           return reply(res, 202, { ok: true, ...result });
+        }
+        if (endpoint === '/api/subtitles') {
+          if (typeof data.enabled === 'boolean') settings.subtitles = data.enabled;
+          else if (data.toggle === true) settings.subtitles = !settings.subtitles;
+          else return reply(res, 400, { error: 'Specify enabled (boolean) or toggle.' });
+          save();
+          await player.setSubtitles?.(settings.subtitles);
+          notifyDevice();
+          return reply(res, 200, { ok: true, subtitles: settings.subtitles });
+        }
+        if (endpoint === '/api/system/power') {
+          const action = data.action;
+          if (action !== 'poweroff' && action !== 'reboot') return reply(res, 400, { error: 'Action must be poweroff or reboot.' });
+          if (!remote && !systemPower) return reply(res, 400, { error: 'System shutdown and reboot are only available on the Raspberry Pi.' });
+          player.setSystemAction?.(action);
+          save();
+          await Promise.all([stateWriter.flush(), catalogWriter.flush()]);
+          if (systemPower) {
+            await systemPower(action);
+          } else {
+            const helper = process.env.CHANNELBOX_POWER_HELPER || '/opt/channelbox/pi/power-helper.py';
+            await exec('sudo', ['-n', helper, action], { timeout: 10000 });
+          }
+          return reply(res, 202, { ok: true, action });
         }
         if(endpoint==='/api/settings'){guideData.configure(data);save();void guideData.refresh(true);return reply(res,200,guideData.settings());}
         if (endpoint === '/api/ir') { const result = infrared.configure(data); notifyDevice(); return reply(res, 200, result); }

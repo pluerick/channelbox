@@ -3,7 +3,7 @@
 <rect width="1120" height="820" fill="#f3f1e8" />
 <style>text{font-family:Segoe UI,Arial,sans-serif;fill:#253632}.title{font-size:29px;font-weight:700}.sub{font-size:16px;fill:#697668}.label{font-size:17px;font-weight:600}.small{font-size:14px}.wire{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}</style>
 <text x="55" y="58" class="title">CHANNELBOX ZERO 2 W - BUTTON WIRING</text>
-<text x="55" y="91" class="sub">Twidec PBS-110-X6C • normally open dry contacts • GPIO17 / GPIO22 / GPIO27</text>
+<text x="55" y="91" class="sub">Twidec PBS-110-X6C • normally open dry contacts • GPIO3 / GPIO22 / GPIO27</text>
 <rect x="710" y="115" width="355" height="470" rx="16" fill="#e2e7d5" stroke="#aebaa3" />
 <text x="735" y="145" class="label">Raspberry Pi GPIO connections</text>
 <text x="735" y="567" class="small">Selected pins; this is NOT a physical pinout view.</text>
@@ -18,7 +18,7 @@
 <circle cx="300" cy="170" r="5" fill="#f3f1e8" stroke="#253632" stroke-width="2" />
 <path d="M 305 170 H 710" class="wire" stroke="#b84f3c" />
 <circle cx="710" cy="170" r="5" fill="#b84f3c" />
-<text x="735" y="177" class="label">GPIO17 — physical pin 11</text>
+<text x="735" y="177" class="label">GPIO3 — physical pin 5</text>
 <text x="110" y="253" class="label">CHANNEL DOWN</text>
 <text x="110" y="276" class="small">Black switch suggested — either wire may be ground</text>
 <path d="M 75 300 H 230" class="wire" stroke="#566260" />
@@ -45,7 +45,7 @@
 <rect x="55" y="610" width="1010" height="150" rx="12" fill="#fffdf6" stroke="#ccd3c3" />
 <text x="77" y="643" class="label">Existing software behaviour</text>
 <text x="77" y="671" class="small">Internal pull-ups + debounce are enabled by gpiozero. No external pull-up resistors are required.</text>
-<text x="77" y="697" class="small">TV means playback standby; the Pi stays powered and online. These switches do not switch the micro-USB supply.</text>
+<text x="77" y="697" class="small">Short press toggles standby (Wi-Fi stays online); hold 4s for safe shutdown; press pin 5 again to wake.</text>
 <text x="77" y="723" class="small">Solder directly to the GPIO pads if desired. Buttons connect only GPIO-to-GND; never to 5 V.</text>
 <text x="55" y="793" class="sub">Verify physical pad numbers on your board. Disconnect power before soldering; secure wires against strain.</text>
 </svg>

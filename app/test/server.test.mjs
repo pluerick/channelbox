@@ -697,3 +697,74 @@ test('guide hold music volume defaults to 100, validates, persists across restar
   assert.equal(restartedStatus.guideMusic.volume, 42);
   assert.equal(app2.player.instruction().guideMusicVolume, 42);
 });
+
+test('Last, Guide, live Closed Captions toggle, and safe system power endpoints work end-to-end', async t => {
+  const powerCalls = [];
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'channelbox-features-'));
+  t.after(async () => { await fs.rm(dir, { recursive: true, force: true }); });
+
+  const app1 = createApp({
+    root: ROOT, dataDir: dir, remote: true, simulate: false,
+    systemPower: async action => { powerCalls.push(action); },
+  });
+  const get1 = endpoint => request(app1, endpoint);
+  const post1 = (endpoint, data) => request(app1, endpoint, { method: 'POST', data });
+
+  await post1('/api/control', { action: 'power' });
+  // No previous channel yet -> last is a clean no-op
+  let st = await (await post1('/api/control', { action: 'last' })).json();
+  assert.equal(st.selected, 1);
+
+  // Tune to 15, jump to Guide (42), then bounce back & forth with Last
+  st = await (await post1('/api/control', { action: 'tune', channel: 15 })).json();
+  assert.equal(st.selected, 15);
+  st = await (await post1('/api/control', { action: 'guide' })).json();
+  assert.equal(st.selected, 42);
+  assert.equal(st.previous, 15);
+  st = await (await post1('/api/control', { action: 'last' })).json();
+  assert.equal(st.selected, 15);
+  assert.equal(st.previous, 42);
+  st = await (await post1('/api/control', { action: 'last' })).json();
+  assert.equal(st.selected, 42);
+
+  // Closed captions toggle via /api/control and /api/subtitles updates instruction without reloading
+  assert.equal(st.subtitles, false);
+  const revBefore = app1.player.instruction().revision;
+  const seqBefore = app1.player.instruction().sequence;
+  st = await (await post1('/api/control', { action: 'subtitles' })).json();
+  assert.equal(st.subtitles, true);
+  assert.equal(app1.player.instruction().subtitles, true);
+  assert.equal(app1.player.instruction().revision, revBefore);
+  assert.ok(app1.player.instruction().sequence > seqBefore);
+
+  assert.equal((await post1('/api/subtitles', { enabled: 'yes' })).status, 400);
+  const subOff = await post1('/api/subtitles', { enabled: false });
+  assert.equal(subOff.status, 200);
+  assert.equal((await subOff.json()).subtitles, false);
+  await post1('/api/subtitles', { enabled: true });
+
+  // Device report propagates CPU temp & Wi-Fi RSSI to /api/status player info
+  app1.player.report({ connected: true, version: VERSION, cpuTempC: 49.5, wifiSignalDbm: -61 });
+  const reported = await (await get1('/api/status')).json();
+  assert.equal(reported.player.cpuTempC, 49.5);
+  assert.equal(reported.player.wifiSignalDbm, -61);
+
+  // Safe shutdown & reboot validation
+  assert.equal((await post1('/api/system/power', { action: 'sleep' })).status, 400);
+  const pwrRes = await post1('/api/system/power', { action: 'poweroff' });
+  assert.equal(pwrRes.status, 202);
+  assert.deepEqual(powerCalls, ['poweroff']);
+  assert.equal(app1.player.instruction().systemAction, 'poweroff');
+  await app1.close();
+
+  // Subtitles state persists across restart
+  const app2 = createApp({ root: ROOT, dataDir: dir, remote: true, simulate: false });
+  t.after(async () => { await app2.close(); });
+  const restarted = await (await request(app2, '/api/status')).json();
+  assert.equal(restarted.subtitles, true);
+  assert.equal(app2.player.instruction().subtitles, true);
+
+  // Non-standalone PC mode rejects /api/system/power when no test hook is injected
+  const pc = await fixture(t, { remote: false });
+  assert.equal((await pc.post('/api/system/power', { action: 'poweroff' })).status, 400);
+});
