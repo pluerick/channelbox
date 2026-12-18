@@ -2,6 +2,22 @@ import { randomUUID } from 'node:crypto';
 
 export const IR_ACTIONS = ['power', 'up', 'down', ...Array.from({length:10},(_,i)=>`digit-${i}`)];
 export const POWER_RESET_HOLD_MS = 10000;
+export const DEFAULT_IR_BINDINGS = Object.freeze({
+  power: Object.freeze({ protocol: 10, scancode: '0x86050f' }),
+  up: Object.freeze({ protocol: 10, scancode: '0x86050a' }),
+  down: Object.freeze({ protocol: 10, scancode: '0x86050b' }),
+  'digit-1': Object.freeze({ protocol: 10, scancode: '0x860500' }),
+  'digit-2': Object.freeze({ protocol: 10, scancode: '0x860501' }),
+  'digit-3': Object.freeze({ protocol: 10, scancode: '0x860502' }),
+  'digit-4': Object.freeze({ protocol: 10, scancode: '0x860503' }),
+  'digit-5': Object.freeze({ protocol: 10, scancode: '0x860504' }),
+  'digit-6': Object.freeze({ protocol: 10, scancode: '0x860505' }),
+  'digit-7': Object.freeze({ protocol: 10, scancode: '0x860506' }),
+  'digit-8': Object.freeze({ protocol: 10, scancode: '0x860507' }),
+  'digit-9': Object.freeze({ protocol: 10, scancode: '0x860508' }),
+  'digit-0': Object.freeze({ protocol: 10, scancode: '0x860509' }),
+});
+const defaultBindings = () => Object.fromEntries(IR_ACTIONS.map(action => [action, { ...DEFAULT_IR_BINDINGS[action] }]));
 const protocolNames = { 2:'RC5', 3:'RC5X', 4:'RC5-SZ', 5:'JVC', 6:'Sony12', 7:'Sony15', 8:'Sony20', 9:'NEC', 10:'NECX', 11:'NEC32', 12:'Sanyo', 13:'MCIR2 keyboard', 14:'MCIR2 mouse', 15:'RC6-0', 16:'RC6-6A-20', 17:'RC6-6A-24', 18:'RC6-6A-32', 19:'RC6-MCE', 20:'Sharp', 21:'XMP', 23:'iMon', 24:'RC-MM12', 25:'RC-MM24', 26:'RC-MM32', 27:'Xbox DVD' };
 const IGNORED_PROTOCOLS = new Set([23]); // Protocol 23 (iMon) decodes room flicker/glitches as fake scancodes.
 export function irCode(value) {
@@ -36,7 +52,12 @@ export class Infrared {
     this.expire();
     if (data.operation === 'enable') {
       if (typeof data.enabled !== 'boolean') throw new Error('Choose whether IR is enabled.');
-      this.enabled = data.enabled; this.learning = null; this.press = null; this.message = ''; this.save();
+      this.enabled = data.enabled; this.learning = null; this.press = null; this.message = '';
+      if (this.enabled && Object.keys(this.bindings).length === 0) {
+        this.bindings = defaultBindings();
+        this.message = 'Default TV/Roku remote codes loaded. Click any button to customize.';
+      }
+      this.save();
     } else if (data.operation === 'learn') {
       if (!IR_ACTIONS.includes(data.action)) throw new Error('Unknown IR control.');
       if (!this.enabled) throw new Error('Enable IR first.');
@@ -46,6 +67,11 @@ export class Infrared {
     else if (data.operation === 'forget') {
       if (!IR_ACTIONS.includes(data.action)) throw new Error('Unknown IR control.');
       delete this.bindings[data.action]; this.learning = null; this.message = 'Button assignment cleared.'; this.save();
+    } else if (data.operation === 'defaults') {
+      this.learning = null; this.press = null;
+      this.bindings = defaultBindings();
+      this.message = 'Standard TV/Roku remote defaults restored.';
+      this.save();
     } else throw new Error('Unknown IR setting.');
     return this.state();
   }

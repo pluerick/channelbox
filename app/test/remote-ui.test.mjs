@@ -25,16 +25,18 @@ test('Remote handset learns all thirteen controls, shows assignment feedback and
   }
   nodes.get('source-type').value='smb'; nodes.get('search').value='';
   const ir = {enabled:false,supported:true,ready:true,error:'',learning:null,bindings:{power:null,up:null,down:null},message:'',lastSignal:null};
-  const status = {version:'0.4.1',now:Date.now(),power:false,current:null,selected:1,approvedCount:0,mediaCount:0,player:{backend:'remote-pi',connected:true,receiverVersion:'0.4.1'},demo:{running:false,error:''},scan:{running:false,errors:[]},channels:Array.from({length:200},(_,i)=>({channel:i+1,untuned:true})),tools:{},addresses:[],controlUrls:[],sources:[],ir};
+  const status = {version:'0.4.1',now:Date.now(),power:false,current:null,selected:1,approvedCount:0,mediaCount:0,player:{backend:'remote-pi',connected:true,receiverVersion:'0.4.1'},demo:{running:false,error:''},scan:{running:false,errors:[]},channels:Array.from({length:200},(_,i)=>({channel:i+1,untuned:true})),tools:{},addresses:[],controlUrls:[],sources:[],guideMusic:{configured:true,filename:'theme.mp3',volume:100},ir};
   const context = vm.createContext({document:{getElementById:id=>nodes.get(id),querySelectorAll:selector=>selector==='[data-digit]'?[...digits.values()]:[],querySelector:selector=>controls.get(selector),addEventListener(){},activeElement:null},location:{port:'8778',reload(){reloads++;}},setInterval(){},setTimeout(){},clearTimeout(){},console,
     fetch:async (url,options={})=>{
       if(url==='/api/control')dialRequests.push(JSON.parse(options.body));
+      if(url==='/api/guide-music/volume'){const data=JSON.parse(options.body);requests.push({volume:data.volume});status.guideMusic.volume=data.volume;return {ok:true,status:200,json:async()=>({ok:true,guideMusic:status.guideMusic})};}
       if(url==='/api/ir') {
         const data=JSON.parse(options.body); requests.push(data);
         if(data.operation==='enable') ir.enabled=data.enabled;
         if(data.operation==='learn') ir.learning={action:data.action,expiresAt:Date.now()+30000};
         if(data.operation==='cancel') ir.learning=null;
         if(data.operation==='forget') ir.bindings[data.action]=null;
+        if(data.operation==='defaults') ir.bindings.power={label:'NECX / 0x86050f'};
       }
       return {ok:true,status:200,json:async()=>url==='/api/ir'?ir:status};
     }});
@@ -62,6 +64,13 @@ test('Remote handset learns all thirteen controls, shows assignment feedback and
   nodes.get('ir-forget-selected').listeners.click(); await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(requests.at(-1),{operation:'forget',action:'power'});
   assert.equal(nodes.get('ir-code-power').textContent,'Not assigned');
+  await nodes.get('ir-restore-defaults').listeners.click(); await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(requests.at(-1),{operation:'defaults'});
+  assert.equal(nodes.get('ir-code-power').textContent,'Assigned');
+  nodes.get('guide-music-volume').value='45';
+  await nodes.get('guide-music-volume').listeners.change(); await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(requests.at(-1),{volume:45});
+  assert.equal(nodes.get('guide-music-volume-value').textContent,'45%');
   for(const digit of '029'){digits.get(digit).listeners.click();await new Promise(resolve=>setImmediate(resolve));}
   assert.deepEqual(dialRequests.map(r=>r.action),['digit-0','digit-2','digit-9']);
   status.keypad='4';vm.runInContext('render()',context);

@@ -793,4 +793,51 @@ class ReceiverTests(unittest.TestCase):
             self.assertEqual(receiver.playing_revision, 'r1')
             self.assertFalse(json.loads(player.overlay_path.read_text())['loading'])
 
+    def test_guide_music_volume_adjusts_live_and_resets_for_normal_channels(self):
+        class MusicGuideStream:
+            def activate(self, guide, music_path=None, music_started_at=0, music_duration=0):
+                return 'http://127.0.0.1:19999/s/guide.raw?gen=1'
+            def deactivate(self):
+                pass
+            def music_url(self):
+                return 'http://127.0.0.1:19999/s/guide.mp3?gen=1'
+
+        with tempfile.TemporaryDirectory() as directory:
+            mp3 = Path(directory) / 'guide-music.mp3'
+            mp3.write_bytes(b'ID3\x03\x00\x00\x00\x00\x00\x00\xff\xfb\x90\x64' + b'\x00' * 32)
+            commands = []
+            player = SimpleNamespace(ensure=lambda: False, modern=True, command=lambda cmd: commands.append(cmd))
+            with patch.object(agent, 'local_hosts', return_value={'pi.local'}):
+                receiver = agent.Agent({'server': 'http://127.0.0.1:8779', 'token': 'x'}, player, guide_stream=MusicGuideStream())
+
+            guide_cmd = {
+                'revision': 'gm-vol', 'mode': 'guide',
+                'guidePath': '/run/channelbox-core/guide.json',
+                'guideMusicPath': str(mp3),
+                'guideMusicVolume': 35,
+                'feedback': {'power': True, 'channel': 42, 'title': 'TV GUIDE'},
+            }
+            receiver.accept_instruction({**guide_cmd, 'session': 's1', 'sequence': 1})
+            receiver.apply(guide_cmd)
+            self.assertIn(['set_property', 'volume', 35], commands)
+
+            # Live volume change (including 0% mute) must not reload the guide stream
+            load_count = sum(1 for c in commands if c[0] == 'loadfile')
+            guide_muted = {**guide_cmd, 'guideMusicVolume': 0}
+            receiver.accept_instruction({**guide_muted, 'session': 's1', 'sequence': 2})
+            receiver.apply(guide_muted)
+            self.assertEqual(sum(1 for c in commands if c[0] == 'loadfile'), load_count)
+            self.assertIn(['set_property', 'volume', 0], commands)
+
+            # Switching back to a normal channel restores volume to 100
+            play_cmd = {
+                'session': 's1', 'sequence': 3, 'revision': 'ch1', 'mode': 'play',
+                'mediaPath': '/Media/show.mp4', 'position': 10,
+                'feedback': {'power': True, 'channel': 1, 'title': 'Show'},
+            }
+            receiver.accept_instruction(play_cmd)
+            receiver.selection_changed_at -= 1
+            receiver.apply(play_cmd)
+            self.assertIn(['set_property', 'volume', 100], commands)
+
 if __name__=='__main__':unittest.main()

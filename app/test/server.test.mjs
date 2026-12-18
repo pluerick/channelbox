@@ -646,3 +646,54 @@ test('software update check compares versions and install starts updater only on
   const pcInstall = await pc.post('/api/update/install', {});
   assert.equal(pcInstall.status, 400);
 });
+
+test('guide hold music volume defaults to 100, validates, persists across restart, and updates channel 042 live', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'channelbox-volume-'));
+  t.after(async () => { await fs.rm(dir, { recursive: true, force: true }); });
+
+  const app1 = createApp({ root: ROOT, dataDir: dir, remote: true, simulate: false });
+  const get1 = endpoint => request(app1, endpoint);
+  const post1 = (endpoint, data) => request(app1, endpoint, { method: 'POST', data });
+
+  const initialStatus = await (await get1('/api/status')).json();
+  assert.equal(initialStatus.guideMusic.volume, 100);
+
+  // Tune to TV Guide (042)
+  await post1('/api/control', { action: 'power' });
+  await post1('/api/control', { action: 'tune', channel: 42 });
+  await app1.controller.tick();
+  const revBefore = app1.player.instruction().revision;
+  const seqBefore = app1.player.instruction().sequence;
+  assert.equal(app1.player.instruction().mode, 'guide');
+  assert.equal(app1.player.instruction().guideMusicVolume, 100);
+
+  // Invalid inputs return 400
+  assert.equal((await post1('/api/guide-music/volume', { volume: 'loud' })).status, 400);
+  assert.equal((await post1('/api/guide-music/volume', {})).status, 400);
+
+  // Live adjustment (including 0% mute) updates instruction sequence WITHOUT restarting guide revision
+  const res35 = await post1('/api/guide-music/volume', { volume: 35 });
+  assert.equal(res35.status, 200);
+  assert.equal((await res35.json()).guideMusic.volume, 35);
+  assert.equal(app1.player.instruction().revision, revBefore);
+  assert.ok(app1.player.instruction().sequence > seqBefore);
+  assert.equal(app1.player.instruction().guideMusicVolume, 35);
+
+  const res0 = await post1('/api/guide-music/volume', { volume: 0 });
+  assert.equal(res0.status, 200);
+  assert.equal(app1.player.instruction().guideMusicVolume, 0);
+
+  // Clamping out-of-range numbers
+  assert.equal((await (await post1('/api/guide-music/volume', { volume: 150 })).json()).guideMusic.volume, 100);
+  assert.equal((await (await post1('/api/guide-music/volume', { volume: -20 })).json()).guideMusic.volume, 0);
+
+  await post1('/api/guide-music/volume', { volume: 42 });
+  await app1.close();
+
+  // Persisted across app restart
+  const app2 = createApp({ root: ROOT, dataDir: dir, remote: true, simulate: false });
+  t.after(async () => { await app2.close(); });
+  const restartedStatus = await (await request(app2, '/api/status')).json();
+  assert.equal(restartedStatus.guideMusic.volume, 42);
+  assert.equal(app2.player.instruction().guideMusicVolume, 42);
+});

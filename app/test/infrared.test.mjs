@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Infrared, irCode } from '../src/infrared.mjs';
+import { DEFAULT_IR_BINDINGS, IR_ACTIONS, Infrared, irCode } from '../src/infrared.mjs';
 
 function fixture() {
   let now = 1000, saves = 0;
   const ir = new Infrared({}, { now: () => now, save: () => saves++ });
-  ir.configure({operation:'enable',enabled:true}); ir.report({supported:true,ready:true});
+  ir.configure({operation:'enable',enabled:true});
+  for (const action of IR_ACTIONS) ir.configure({ operation: 'forget', action });
+  ir.configure({ operation: 'cancel' });
+  saves = 1;
+  ir.report({supported:true,ready:true});
   return {ir, advance: ms => {now += ms;}, saves: () => saves};
 }
 const frame = (scancode='0x10', extra={}) => ({protocol:9,scancode,repeat:false,toggle:false,...extra});
@@ -103,4 +107,36 @@ test('holding power continuously for 10 seconds triggers a fresh lineup reset on
   assert.equal(ir.receive(frame('0x10',{repeat:true})),'new-lineup');
   advance(200);
   assert.equal(ir.receive(frame('0x10',{repeat:true})),null);
+});
+
+test('enabling blank IR loads standard Insignia/Roku defaults, preserves custom overrides, and restores defaults on demand', () => {
+  let now = 1000, saves = 0;
+  const ir = new Infrared({}, { now: () => now, save: () => saves++ });
+  ir.report({ supported: true, ready: true });
+  ir.configure({ operation: 'enable', enabled: true });
+  assert.equal(saves, 1);
+  for (const action of IR_ACTIONS) {
+    assert.equal(ir.state().bindings[action].protocol, DEFAULT_IR_BINDINGS[action].protocol);
+    assert.equal(ir.state().bindings[action].scancode, DEFAULT_IR_BINDINGS[action].scancode);
+  }
+  assert.equal(ir.receive({ protocol: 10, scancode: '0x86050a', repeat: false, toggle: false }), 'up');
+  now += 400;
+  assert.equal(ir.receive({ protocol: 10, scancode: '0x860509', repeat: false, toggle: false }), 'digit-0');
+
+  // Re-enabling IR when custom assignments already exist must never overwrite them.
+  ir.configure({ operation: 'forget', action: 'power' });
+  ir.configure({ operation: 'learn', action: 'power' });
+  ir.receive({ protocol: 10, scancode: '0x86054b', repeat: false, toggle: false, learningId: ir.instruction().learningId });
+  ir.configure({ operation: 'enable', enabled: false });
+  ir.configure({ operation: 'enable', enabled: true });
+  assert.equal(ir.state().bindings.power.scancode, '0x86054b');
+
+  // Restoring defaults resets all 13 buttons back to standard codes and saves.
+  const beforeSaves = saves;
+  ir.configure({ operation: 'defaults' });
+  assert.equal(saves, beforeSaves + 1);
+  assert.equal(ir.state().bindings.power.scancode, DEFAULT_IR_BINDINGS.power.scancode);
+  for (const action of IR_ACTIONS) {
+    assert.equal(ir.state().bindings[action].scancode, DEFAULT_IR_BINDINGS[action].scancode);
+  }
 });

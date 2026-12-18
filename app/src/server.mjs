@@ -52,6 +52,13 @@ async function hasUsbBlockDevice() {
   }
 }
 const MAX_GUIDE_MUSIC_BYTES = 20 * 1024 * 1024;
+const DEFAULT_GUIDE_MUSIC_VOLUME = 100;
+function normalizeGuideMusicVolume(value, fallback = DEFAULT_GUIDE_MUSIC_VOLUME) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(num)));
+}
 const VIDEO_EXTENSIONS = new Set(['.mp4', '.mkv', '.avi', '.mov', '.m4v', '.ts', '.m2ts', '.webm', '.mpg', '.mpeg', '.wmv']);
 async function hasVideoFiles(dir, depth = 0, state = { seen: 0 }) {
   if (depth > 4 || state.seen > 2000 || ignoredMediaPath(dir)) return false;
@@ -99,6 +106,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   const pairingCode = saved.pairingCode || randomBytes(6).toString('hex').toUpperCase();
   const deviceToken = saved.deviceToken || randomBytes(32).toString('hex');
   const settings = { fullscreen: false, ...(saved.settings || {}), simulate };
+  settings.guideMusicVolume = normalizeGuideMusicVolume(settings.guideMusicVolume, DEFAULT_GUIDE_MUSIC_VOLUME);
   const activeGuideMusicPath = () => fsSync.existsSync(guideMusicFile) ? guideMusicFile : null;
   const guideMusicOffset = (nowMs = Date.now()) => {
     const dur = settings.guideMusicDuration;
@@ -107,9 +115,9 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
     return elapsed % dur;
   };
   const guideMusicInfo = () => activeGuideMusicPath()
-    ? { path: guideMusicFile, startedAt: settings.guideMusicStartedAt || 0, duration: settings.guideMusicDuration || 0, offset: guideMusicOffset() }
+    ? { path: guideMusicFile, startedAt: settings.guideMusicStartedAt || 0, duration: settings.guideMusicDuration || 0, offset: guideMusicOffset(), volume: settings.guideMusicVolume }
     : null;
-  const guideMusicState = () => ({ configured: Boolean(activeGuideMusicPath()), filename: activeGuideMusicPath() ? (settings.guideMusicName || 'guide-music.mp3') : '' });
+  const guideMusicState = () => ({ configured: Boolean(activeGuideMusicPath()), filename: activeGuideMusicPath() ? (settings.guideMusicName || 'guide-music.mp3') : '', volume: settings.guideMusicVolume });
   async function probeAudioDuration(filePath) {
     if (!ffprobe) return null;
     try {
@@ -153,6 +161,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
       ...(settings.guideMusicName ? { guideMusicName: settings.guideMusicName } : {}),
       ...(Number.isFinite(settings.guideMusicStartedAt) ? { guideMusicStartedAt: settings.guideMusicStartedAt } : {}),
       ...(Number.isFinite(settings.guideMusicDuration) ? { guideMusicDuration: settings.guideMusicDuration } : {}),
+      guideMusicVolume: settings.guideMusicVolume,
     };
     const stateValue={ version: 1, secret, pairingCode, lastBootId, ...(remote ? { deviceToken } : {}), settings: { fullscreen: settings.fullscreen, ...guideMusicSettings, ...guideData.settings() },
       power: controller?.power || false, schedule: { ...scheduler.data, pool: [] }, library: libraryState, ir: infrared.data() };
@@ -379,6 +388,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   player.guidePath=path.join(runtime,'guide.json');
   player.guideMusicPath=activeGuideMusicPath;
   player.guideMusicInfo=guideMusicInfo;
+  player.guideMusicVolume=()=>settings.guideMusicVolume;
   let guideSignature='';
   player.prepareGuide=()=>{const value=guideSnapshot(),signature=JSON.stringify([value.channels,value.online,value.scroll,Math.floor(value.now/60000)]);if(signature!==guideSignature){writeJSON(player.guidePath,value,{backup:false,sync:false});guideSignature=signature;}};
   const server = http.createServer(async (req, res) => {
@@ -480,6 +490,17 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
           save();
           if (controller.power && scheduler.data.selected === 42) {
             controller.revision++; controller.lastKey = null; void controller.tick(); notifyDevice();
+          }
+          return reply(res, 200, { ok: true, guideMusic: guideMusicState() });
+        }
+        if (endpoint === '/api/guide-music/volume') {
+          if (data.volume === undefined || data.volume === null || data.volume === '' || !Number.isFinite(Number(data.volume))) {
+            return reply(res, 400, { error: 'Volume must be a number between 0 and 100.' });
+          }
+          settings.guideMusicVolume = normalizeGuideMusicVolume(data.volume);
+          save();
+          if (controller.power && scheduler.data.selected === 42) {
+            await player.setGuideMusicVolume?.(settings.guideMusicVolume);
           }
           return reply(res, 200, { ok: true, guideMusic: guideMusicState() });
         }

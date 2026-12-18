@@ -30,7 +30,7 @@ try:
 except ImportError:
     GuideStreamServer = None
 
-CLIENT_VERSION = '0.5.27'
+CLIENT_VERSION = '0.5.28'
 WIFI_STATUS_PATH = Path('/run/channelbox-wifi/status.json')
 
 def log(message):
@@ -343,6 +343,7 @@ class Agent:
         self.seek_issued = False
         self.in_guide = False
         self._guide_mode = None
+        self._volume = 100
         self.rapid_flip = False
         self._last_overlay_state = (0, 0, False, '')
         self._loading_active = False
@@ -550,6 +551,7 @@ class Agent:
                 self.guide_stream.deactivate()
             self.in_guide = False
             self._guide_mode = None
+            self._volume = 100
             self._last_overlay_state = (-1, -1, False, '')
             self._loading_active = False
             self.player_generation += 1
@@ -583,6 +585,9 @@ class Agent:
                     self.display.update(desired['feedback'], True)
                 self._clear_guide(stop_stream=False)
                 self.player.command(['stop'])
+                if self._volume != 100:
+                    self.player.command(['set_property', 'volume', 100])
+                    self._volume = 100
                 self.player.command(['script-message','channelbox-overlay-refresh'])
                 with self.display.lock:
                     self._last_overlay_state = (self.display.generation, self.display.dial_generation, self.display.loading, self.display.splash)
@@ -646,12 +651,27 @@ class Agent:
                 self._loading_active = False
                 self._clear_guide(stop_stream=False)
                 self.player.command(['stop'])
+                if self._volume != 100:
+                    self.player.command(['set_property', 'volume', 100])
+                    self._volume = 100
             else:
                 self._clear_guide(stop_stream=True)
                 # Retain the video surface under the persistent tuning layer.
                 self.player.command(['set_property', 'pause', True])
                 self.player.command(['script-message','channelbox-overlay-refresh'])
             self.revision = desired['revision']
+        if desired.get('mode') == 'guide' and self.in_guide:
+            raw_vol = desired.get('guideMusicVolume')
+            if raw_vol is None:
+                target_vol = 100
+            else:
+                try:
+                    target_vol = max(0, min(100, int(round(float(raw_vol)))))
+                except (TypeError, ValueError):
+                    target_vol = 100
+            if target_vol != self._volume:
+                self.player.command(['set_property', 'volume', target_vol])
+                self._volume = target_vol
         if desired['mode'] == 'play' and self.playing_revision != desired['revision']:
             position = optional_property(self.player, 'time-pos')
             loaded_path = optional_property(self.player, 'path')

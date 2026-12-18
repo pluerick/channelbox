@@ -55,6 +55,16 @@ test('native TV Guide draws locally without a video stream or encoder',async()=>
   player.message({event:'file-loaded'});
   assert.deepEqual(commands.at(-1),['seek',42.5,'absolute+exact']);
   assert.equal(player.livePosition,null,'only the initial load seeks to virtual clock so loop-file wraps cleanly to zero');
+
+  player.connected=true;
+  commands.length=0;
+  player.guideMusicInfo=()=>({path:'/var/lib/channelbox/guide-music.mp3',startedAt:1000,duration:120,offset:0,volume:35});
+  await player.playGuide();
+  assert.ok(commands.some(c=>c[0]==='set_property'&&c[1]==='volume'&&c[2]===35));
+  await player.setGuideMusicVolume(0);
+  assert.deepEqual(commands.at(-1),['set_property','volume',0]);
+  await player.play('show.mp4',10,()=>10);
+  assert.ok(commands.some(c=>c[0]==='set_property'&&c[1]==='volume'&&c[2]===100),'normal TV channels restore volume to 100');
   player.close();
 });
 

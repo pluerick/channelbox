@@ -33,3 +33,4 @@ body.remote-only .remote-control .number-pad{flex:1;min-height:0;margin:0;gap:8p
 body.remote-only .remote-control .number-pad>button{min-height:42px;height:100%;font-size:22px;padding:4px}
 body.remote-only .guide-key{margin:0;padding:12px;font-size:14px;flex-shrink:0}
 .guide-music-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.guide-music-volume{margin:12px 0 6px}.guide-music-volume label{display:flex;justify-content:space-between;align-items:center;margin:0 0 6px}.guide-music-volume input[type=range]{width:100%;padding:0;border:0;background:transparent;accent-color:#52663f}.ir-selection-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}

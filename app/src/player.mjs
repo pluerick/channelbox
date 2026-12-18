@@ -13,7 +13,7 @@ export class Player {
     this.connected = this.backend === 'simulation'; this.error = ''; this.pending = new Map(); this.serial = 0;
     this.onAction = () => {}; this.livePosition = null; this.generation = 0; this.lastLaunch = 0;
     this.connection = 0; this.commandTimeout = 4000; this.lastHealth = 0;
-    this.lastPosition = null; this.lastProgress = 0;
+    this.lastPosition = null; this.lastProgress = 0; this.guideVolume = 100;
   }
   state() { return { backend: this.backend, connected: this.connected, error: this.error.replace(/http:\/\/[^\s]+/g, '[network stream]'), fullscreen: Boolean(this.settings.fullscreen) }; }
   reset(error = new Error('Player connection closed.')) {
@@ -143,6 +143,7 @@ export class Player {
       if(requested!==this.generation)return;
       if(this.nativeGuide){this.nativeGuide=false;await this.command(['script-message','channelbox-guide','']);}
       this.lastLaunch = Date.now(); this.lastHealth = 0; this.lastPosition = null;
+      if(this.guideVolume!==100){await this.command(['set_property','volume',100]).catch(()=>{});this.guideVolume=100;}
       await this.command(this.modern ? ['loadfile', file, 'replace', -1, `start=${offset.toFixed(3)}`]
         : ['loadfile', file, 'replace', `start=${offset.toFixed(3)}`]);
       await this.command(['set_property', 'pause', false]);
@@ -195,15 +196,24 @@ export class Player {
     const requested=++this.generation;this.livePosition=null;
     this.prepareGuide();await this.connect();if(requested!==this.generation)return;
     this.nativeGuide=true;this.loading=false;
-    const info=this.guideMusicInfo?.()||(this.guideMusicPath?.()?{path:this.guideMusicPath(),offset:0}:null);
+    const info=this.guideMusicInfo?.()||(this.guideMusicPath?.()?{path:this.guideMusicPath(),offset:0,volume:this.guideMusicVolume?.()??100}:null);
+    const vol=Number.isFinite(info?.volume)?Math.max(0,Math.min(100,Math.round(info.volume))):100;
     if(info?.path){
       this.livePosition=()=>{const pos=this.guideMusicInfo?this.guideMusicInfo()?.offset:info.offset;this.livePosition=null;return Number.isFinite(pos)&&pos>0.25?pos:null;};
       await this.command(this.modern ? ['loadfile',info.path,'replace',-1,'loop-file=inf,vid=no'] : ['loadfile',info.path,'replace','loop-file=inf,vid=no']);
       await this.command(['set_property','pause',false]);
+      if(vol!==this.guideVolume){await this.command(['set_property','volume',vol]).catch(()=>{});this.guideVolume=vol;}
     }else{
       await this.command(['stop']);
     }
     await this.command(['script-message','channelbox-guide',this.guidePath]);
+  }
+  async setGuideMusicVolume(volume){
+    const vol=Number.isFinite(volume)?Math.max(0,Math.min(100,Math.round(volume))):100;
+    this.guideVolume=vol;
+    if(this.nativeGuide&&this.backend==='mpv'&&this.connected){
+      await this.command(['set_property','volume',vol]).catch(()=>{});
+    }
   }
   async empty(){this.loading=false;await this.standby();if(this.feedback)this.preview(this.feedback);}
   async fullscreen() {

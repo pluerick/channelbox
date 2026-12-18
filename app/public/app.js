@@ -71,6 +71,9 @@ function render() {
   const music = state.guideMusic || {};
   if ($('guide-music-status')) $('guide-music-status').textContent = music.configured ? `Active track: ${music.filename || 'guide-music.mp3'}` : 'No background music uploaded.';
   if ($('guide-music-remove')) $('guide-music-remove').hidden = !music.configured;
+  const musicVol = Number.isFinite(music.volume) ? music.volume : 100;
+  if ($('guide-music-volume') && document.activeElement !== $('guide-music-volume')) $('guide-music-volume').value = String(musicVol);
+  if ($('guide-music-volume-value') && document.activeElement !== $('guide-music-volume')) $('guide-music-volume-value').textContent = `${musicVol}%`;
   if ($('update-status')) $('update-status').textContent = `Installed version: v${state.version}`;
   $('fullscreen').hidden = state.player.backend === 'local-pi';
   $('on-air').textContent = on ? '● ON AIR' : 'STANDBY'; $('on-air').classList.toggle('live', on);
@@ -122,6 +125,7 @@ function renderIr() {
   $('ir-cancel').disabled=irBusy;
   $('ir-selection-label').textContent=irSelected?irName(irSelected)+': '+(ir.bindings[irSelected]?.label||'Not assigned'):'Select a button to learn it.';
   $('ir-forget-selected').disabled=irBusy||!irSelected||!ir.bindings[irSelected]||Boolean(ir.learning);
+  if ($('ir-restore-defaults')) $('ir-restore-defaults').disabled=irBusy||!ir.enabled||Boolean(ir.learning);
   $('ir-result').textContent=ir.message;
   const signal=ir.lastSignal;
   $('ir-last').textContent=signal&&Date.now()+clockOffset-signal.at<12000?`Last signal: ${signal.label}${signal.action?' - '+irName(signal.action):''}`:'';
@@ -140,6 +144,7 @@ $('ir-setup').addEventListener('click', event => {
   if (forget) void irSetting({operation:'forget',action:forget.dataset.irForget});
 });
 $('ir-forget-selected').addEventListener('click',()=>{if(irSelected)void irSetting({operation:'forget',action:irSelected});});
+$('ir-restore-defaults')?.addEventListener('click',()=>{void irSetting({operation:'defaults'});});
 function renderGuide() {
   const start = page * 20;
   $('guide-page').textContent = `${String(start + 1).padStart(3, '0')}—${String(start + 20).padStart(3, '0')}`;
@@ -214,6 +219,20 @@ $('guide-music-remove')?.addEventListener('click', async () => {
     if ($('guide-music-result')) $('guide-music-result').textContent = e.message;
   } finally {
     if ($('guide-music-remove')) $('guide-music-remove').disabled = false;
+  }
+});
+$('guide-music-volume')?.addEventListener('input', () => {
+  if ($('guide-music-volume-value')) $('guide-music-volume-value').textContent = `${$('guide-music-volume').value}%`;
+});
+$('guide-music-volume')?.addEventListener('change', async () => {
+  const volume = Number($('guide-music-volume').value);
+  if ($('guide-music-volume-value')) $('guide-music-volume-value').textContent = `${volume}%`;
+  try {
+    const result = await api('guide-music/volume', { volume });
+    if (state) { state.guideMusic = result.guideMusic; render(); }
+    if ($('guide-music-result')) $('guide-music-result').textContent = `Hold music volume set to ${result.guideMusic.volume}%.`;
+  } catch (e) {
+    if ($('guide-music-result')) $('guide-music-result').textContent = e.message;
   }
 });
 let updateInstalling = false;

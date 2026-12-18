@@ -15,7 +15,14 @@ export class DevicePlayer {
   beginTune(feedback){this.reset();this.pending=Boolean(feedback.power);this.error='';this.preview(feedback);}
   reset(){this.current=null;this.revision=randomUUID();this.sequence++;this.onChange?.();}
   async play(input,offset,livePosition){this.error='';this.pending=false;this.current={id:randomUUID(),input,offset,livePosition};this.revision=randomUUID();this.sequence++;this.onChange?.();}
-  async playGuide(){this.prepareGuide();const music=this.guideMusicInfo?.()||(this.guideMusicPath?.()?{path:this.guideMusicPath(),startedAt:0,duration:0}:null);await this.play({kind:'guide',snapshot:this.guidePath,music},0);}
+  async playGuide(){this.prepareGuide();const music=this.guideMusicInfo?.()||(this.guideMusicPath?.()?{path:this.guideMusicPath(),startedAt:0,duration:0,volume:this.guideMusicVolume?.()??100}:null);await this.play({kind:'guide',snapshot:this.guidePath,music},0);}
+  setGuideMusicVolume(volume){
+    const clamped=Number.isFinite(volume)?Math.max(0,Math.min(100,Math.round(volume))):100;
+    if(this.current?.input?.kind==='guide'){
+      this.current.input.music={...(this.current.input.music||{}),volume:clamped};
+      this.sequence++;this.onChange?.();
+    }
+  }
   async empty(){this.reset();this.pending=false;this.preview({...this.feedback,kind:'empty'});}
   async standby(){this.reset();this.pending=false;this.feedback={...this.feedback,power:false};this.onChange?.();}
   async overlay(){}
@@ -28,7 +35,9 @@ export class DevicePlayer {
       position:Number.isFinite(position)?position:this.current?.offset||0,
       guidePath:this.current?.input?.snapshot||null,guideMusicPath:typeof this.current?.input?.music?.path==='string'?this.current.input.music.path:null,
       guideMusicStartedAt:Number.isFinite(this.current?.input?.music?.startedAt)?this.current.input.music.startedAt:0,
-      guideMusicDuration:Number.isFinite(this.current?.input?.music?.duration)?this.current.input.music.duration:0,feedback:this.feedback};
+      guideMusicDuration:Number.isFinite(this.current?.input?.music?.duration)?this.current.input.music.duration:0,
+      guideMusicVolume:Number.isFinite(this.current?.input?.music?.volume)?this.current.input.music.volume:(Number.isFinite(this.guideMusicVolume?.())?this.guideMusicVolume():100),
+      feedback:this.feedback};
   }
   report(data){
     this.lastSeen=Date.now();this.ready=data.connected===true;
