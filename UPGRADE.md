@@ -1,4 +1,6 @@
-# Migrate to standalone ChannelBox 0.5.29
+# Migrate to standalone ChannelBox 0.5.30
+
+0.5.30 enables IR by default with the 13 standard Insignia/Roku TV (`0x8605`) codes preloaded on fresh/imaged devices (while preserving existing saved IR settings on upgrades), replaces the TV Guide (`042`) news & weather panels with an offline setup notice when playing from USB without Wi-Fi, and fixes hot-unplugging/swapping USB drives so auto-added libraries are cleaned up immediately, offline USB items leave the playable pool, and stale `/media/channelbox/*` mounts are unmounted automatically (`pi/media-helper.py`).
 
 0.5.29 moves the official physical Power button wiring to **GPIO 3 (physical pin 5)** for wake-from-halt + 4-second hold safe OS shutdown (`pi/power-helper.py`, while keeping legacy GPIO 17 / pin 11 compatible in software), adds **Reboot Pi** / **Shut down Pi** buttons + CPU temperature & Wi-Fi signal diagnostics in **Device** settings, adds **Last** (`LAST`) & **Guide** (`042`) controls and live **Closed Captions (`CC`)** subtitle toggling across the web remote, keyboard (`L`/`G`/`C`), and IR handset, and updates all wiring diagrams ([docs/wiring.md](docs/wiring.md)).
 
@@ -131,7 +133,7 @@ bash ~/channelbox-standalone/pi/install-standalone.sh
 ```
 
 From Windows Command Prompt, run `ChannelBox.cmd` to start or refresh the PC preview. Confirm
-both app and display show 0.5.29. Native decode speed and SMB seek latency still
+both app and display show 0.5.30. Native decode speed and SMB seek latency still
 depend on the file, decoder and network; the patch does not transcode media.
 
 This release **requires a Pi update**. The old PC-server updater is replaced by
@@ -205,7 +207,7 @@ private. It checks the bundle and module imports before stopping services.
 
 ## Verify and retire Docker
 
-Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.29**. Check a
+Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.30**. Check a
 video, guide 042, channel surfing, power/buttons/IR, and USB or SD folders.
 USB/SD playback should work with the PC shut down. SMB playback still needs its
 file server. The first boot creates a fresh lineup using H.264 files.

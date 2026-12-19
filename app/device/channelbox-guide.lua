@@ -136,29 +136,39 @@ local function draw()
   local now=wall_origin+(tick-time_origin)*1000
   if math.abs(os.time()*1000-now)>2000 then wall_origin=os.time()*1000;time_origin=tick;now=wall_origin end
   local online=data.online or {}
+  local offline_usb=data.offlineUsb==true or online.offlineUsb==true
   if data~=cached_data then
     local header={rect(0,0,1280,180,'572513')}
     header[#header+1]=text(24,14,28,'CHANNELBOX','FFEFE9')
     header[#header+1]=text(24,54,20,'TV GUIDE / 042','81EBFF')
     header[#header+1]=text(24,88,22,data.clock or '?')
-    header[#header+1]=rect(256,10,415,160,'6A3920')
-    header[#header+1]=rect(256,10,415,30,'32297A')
-    header[#header+1]=text(266,16,15,'WORLD NEWS','81EBFF')
-    local weather=online.weather or {};local curr=online.currentWeather or {}
-    for i=1,3 do
-      local x=687+(i-1)*194;local day=weather[i] or {}
-      header[#header+1]=rect(x,10,184,118,'6A3920')
-      header[#header+1]=text(x+10,18,16,day.label or ({'TODAY','TOMORROW','NEXT DAY'})[i],'99ECFF')
-      header[#header+1]=weather_icon(x+128,12,infer_icon(day))
-      header[#header+1]=text(x+10,58,21,'H '..tostring(day.high or '?')..'  L '..tostring(day.low or '?')..' F')
-      header[#header+1]=text(x+10,90,16,day.condition or '?','FFFFFF',string.format('\\clip(%d,86,%d,122)',x+6,x+178))
+    if offline_usb then
+      header[#header+1]=rect(256,10,1003,160,'6A3920')
+      header[#header+1]=rect(256,10,1003,30,'32297A')
+      header[#header+1]=rect(256,40,5,130,'81EBFF')
+      header[#header+1]=text(268,16,15,'OFFLINE · USB PLAYBACK','81EBFF')
+      header[#header+1]=text(286,62,26,'Network not available.','F2FDFF','\\clip(280,54,1240,94)')
+      header[#header+1]=text(286,106,21,'Restart with no USB drive connected to configure network.','FFFFFF','\\clip(280,98,1240,136)')
+    else
+      header[#header+1]=rect(256,10,415,160,'6A3920')
+      header[#header+1]=rect(256,10,415,30,'32297A')
+      header[#header+1]=text(266,16,15,'WORLD NEWS','81EBFF')
+      local weather=online.weather or {};local curr=online.currentWeather or {}
+      for i=1,3 do
+        local x=687+(i-1)*194;local day=weather[i] or {}
+        header[#header+1]=rect(x,10,184,118,'6A3920')
+        header[#header+1]=text(x+10,18,16,day.label or ({'TODAY','TOMORROW','NEXT DAY'})[i],'99ECFF')
+        header[#header+1]=weather_icon(x+128,12,infer_icon(day))
+        header[#header+1]=text(x+10,58,21,'H '..tostring(day.high or '?')..'  L '..tostring(day.low or '?')..' F')
+        header[#header+1]=text(x+10,90,16,day.condition or '?','FFFFFF',string.format('\\clip(%d,86,%d,122)',x+6,x+178))
+      end
+      header[#header+1]=rect(687,134,572,36,'62331C')
+      header[#header+1]=rect(687,134,4,36,'81EBFF')
+      header[#header+1]=text(700,143,15,'NOW','99ECFF')
+      local ctemp=curr.temp~=nil and tostring(curr.temp) or '?'
+      header[#header+1]=text(750,140,20,ctemp..'°F · '..tostring(curr.condition or '?'),'FFFFFF','\\clip(746,136,1032,168)')
+      header[#header+1]=text(1038,143,15,(online.location or '?')..' · '..(online.zipCode or 'ZIP ?'),'F4D9C8','\\clip(1034,136,1252,168)')
     end
-    header[#header+1]=rect(687,134,572,36,'62331C')
-    header[#header+1]=rect(687,134,4,36,'81EBFF')
-    header[#header+1]=text(700,143,15,'NOW','99ECFF')
-    local ctemp=curr.temp~=nil and tostring(curr.temp) or '?'
-    header[#header+1]=text(750,140,20,ctemp..'°F · '..tostring(curr.condition or '?'),'FFFFFF','\\clip(746,136,1032,168)')
-    header[#header+1]=text(1038,143,15,(online.location or '?')..' · '..(online.zipCode or 'ZIP ?'),'F4D9C8','\\clip(1034,136,1252,168)')
     header[#header+1]=rect(0,180,1280,42,'944C3E')
     header[#header+1]=text(22,188,20,'CH','AAFFFF')
     for i=1,3 do header[#header+1]=text(128+(i-1)*384+14,188,20,(data.headers or {})[i] or '?','AAFFFF') end
@@ -166,13 +176,15 @@ local function draw()
     cached_data=data;cached_start=nil;cached_cells={}
   end
   local out={static_ass}
-  local news=online.headlines or {};if #news==0 then news={'? HEADLINES UNAVAILABLE ?'} end
-  local fidx=math.floor(now/12000)%#news+1
-  local flines=wrap_lines(news[fidx],30,4)
-  local block_h=math.max(24,(#flines-1)*28+24)
-  local start_y=40+math.floor((130-block_h)/2)
-  for li,line in ipairs(flines) do
-    out[#out+1]=text(268,start_y+(li-1)*28,21,line,'F2FDFF','\\clip(262,42,666,166)')
+  if not offline_usb then
+    local news=online.headlines or {};if #news==0 then news={'? HEADLINES UNAVAILABLE ?'} end
+    local fidx=math.floor(now/12000)%#news+1
+    local flines=wrap_lines(news[fidx],30,4)
+    local block_h=math.max(24,(#flines-1)*28+24)
+    local start_y=40+math.floor((130-block_h)/2)
+    for li,line in ipairs(flines) do
+      out[#out+1]=text(268,start_y+(li-1)*28,21,line,'F2FDFF','\\clip(262,42,666,166)')
+    end
   end
   local rows=data.channels or {};if #rows==0 then rows={{channel=42,title='TV GUIDE'}} end
   local clock=data.scroll or {};local rowh=67

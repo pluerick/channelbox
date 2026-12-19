@@ -4,8 +4,8 @@ $ErrorActionPreference='Stop'
 # Retirement is last: require an installed and connected standalone device.
 try{$cbDevice=Invoke-RestMethod -Uri "http://${Pi}:8778/agent/status" -TimeoutSec 5}
 catch{throw 'The standalone Pi is not reachable. Finish its installation before removing the old Docker server.'}
-if(-not $cbDevice.standalone -or -not $cbDevice.connected -or -not $cbDevice.displayReady -or $cbDevice.version -ne '0.5.29'){
-    throw 'The Pi has not confirmed standalone 0.5.29. The Docker server was left running.'
+if(-not $cbDevice.standalone -or -not $cbDevice.connected -or -not $cbDevice.displayReady -or $cbDevice.version -ne '0.5.30'){
+    throw 'The Pi has not confirmed standalone 0.5.30. The Docker server was left running.'
 }
 $cbContainers=@(& docker.exe ps -aq --filter 'label=com.docker.compose.project=channelbox-thinclient')
 if($LASTEXITCODE -ne 0){throw 'Docker did not allow access to its engine.'}

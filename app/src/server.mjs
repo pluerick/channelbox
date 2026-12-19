@@ -97,7 +97,7 @@ async function readBinaryBody(req, maxBytes) {
 const local = address => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
 const equal = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA || path.join(root, 'runtime'), simulate = false, remote = process.env.CHANNELBOX_DEVICE === '1', guideOptions = {}, storage:providedStorage, publicHosts = [], deferInitialSave = false, network: providedNetwork, vault: providedVault, fetchUpdate, startUpdate, systemPower, updateStatusFile = UPDATE_STATUS_FILE } = {}) {
+export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA || path.join(root, 'runtime'), simulate = false, remote = process.env.CHANNELBOX_DEVICE === '1', guideOptions = {}, storage:providedStorage, publicHosts = [], deferInitialSave = false, network: providedNetwork, vault: providedVault, fetchUpdate, startUpdate, systemPower, isOnline, updateStatusFile = UPDATE_STATUS_FILE } = {}) {
   const stateFile = path.join(dataDir, 'state.json');
   const catalogFile = path.join(dataDir, 'catalog.json');
   const guideMusicFile = path.join(dataDir, 'guide-music.mp3');
@@ -196,7 +196,8 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
     if (!remote || (!providedStorage && process.platform !== 'linux') || closing || usbCheckBusy) return;
     usbCheckBusy = true;
     try {
-      if (!providedStorage && process.platform === 'linux' && !mountedUsbPaths.size && !(await hasUsbBlockDevice())) {
+      const hasOnlineUsbSource = library.sources.some(s => s.kind === 'usb' && s.online !== false);
+      if (!providedStorage && process.platform === 'linux' && !mountedUsbPaths.size && !hasOnlineUsbSource && !(await hasUsbBlockDevice())) {
         return;
       }
       const { roots } = await storage.roots();
@@ -204,9 +205,23 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
       const nextMounted = new Set(usbRoots.map(r => path.resolve(r.path)));
       const newlyMounted = new Set([...nextMounted].filter(p => !mountedUsbPaths.has(p)));
       mountedUsbPaths = nextMounted;
-      for (const s of library.sources) {
-        if (s.kind === 'usb' && s.mountRoot && !mountedUsbPaths.has(path.resolve(s.mountRoot))) {
-          s.online = false;
+      let libraryChanged = false;
+      for (const s of library.sources.slice()) {
+        if (s.kind !== 'usb') continue;
+        const normSourceRoot = path.resolve(s.mountRoot || s.path);
+        if (!mountedUsbPaths.has(normSourceRoot)) {
+          if (s.autoAdded) {
+            library.remove(s.id);
+            libraryChanged = true;
+          } else if (s.online !== false) {
+            s.online = false;
+            s.error = 'USB drive is disconnected.';
+            libraryChanged = true;
+          }
+        } else if (s.online === false) {
+          s.online = true;
+          delete s.error;
+          libraryChanged = true;
         }
       }
       let shouldScan = false;
@@ -221,6 +236,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
             Object.assign(added, { kind: 'usb', mountRoot: drive.path, autoAdded: true });
             usbAutoPlayPending = true;
             shouldScan = true;
+            libraryChanged = true;
           }
         } else if (existing.enabled !== false && existing.approved) {
           if (newlyMounted.has(normRoot)) {
@@ -230,6 +246,9 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
             shouldScan = true;
           }
         }
+      }
+      if (libraryChanged) {
+        publishLibrary();
       }
       if (shouldScan && !scanPromise) {
         usbScanning = true;
@@ -367,6 +386,9 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
       guideMusic: guideMusicState(),
       hostname: os.hostname(), ir: infrared.state(), settings:guideData.settings(), version: VERSION };
   }
+  const hasNetworkConnection = () => typeof isOnline === 'function'
+    ? Boolean(isOnline())
+    : currentAddresses().some(ip => ip !== '10.42.0.1');
   function guideSnapshot() {
     const status = snapshot();
     const windowStart = Math.floor(status.now / 1800000) * 1800000;
@@ -378,10 +400,17 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
     });
     const timezone=guideData.snapshot().timezone;
     const format=time=>new Intl.DateTimeFormat('en-US',{timeZone:timezone,hour:'numeric',minute:'2-digit'}).format(time);
+    const offlineUsb = Boolean(remote && !hasNetworkConnection() && mountedUsbMediaCount() > 0);
+    const online = {
+      ...guideData.snapshot(),
+      offlineUsb,
+      ...(offlineUsb ? { offlineMessage: 'Network not available. Restart with no USB drive connected to configure network.' } : {}),
+    };
     return {
       now: status.now,
       clock:format(status.now),headers:Array.from({length:3},(_,i)=>format(windowStart+i*1800000)),
       scroll: scheduler.guideScroll(),
+      offlineUsb,
       channels: status.channels.map(channel => ({
         channel: channel.channel, kind: channel.kind, title: channel.title,
         startsAt: channel.startsAt, endsAt: channel.endsAt,
@@ -390,7 +419,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
           .filter(slot => slot.endsAt > windowStart && slot.startsAt < windowEnd)
           .map(program),
       })),
-      online: guideData.snapshot(),
+      online,
     };
   }
   const runtime=process.env.CHANNELBOX_RUNTIME||path.join(dataDir,'runtime');
@@ -400,7 +429,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   player.guideMusicVolume=()=>settings.guideMusicVolume;
   player.subtitlesEnabled=()=>Boolean(settings.subtitles);
   let guideSignature='';
-  player.prepareGuide=()=>{const value=guideSnapshot(),signature=JSON.stringify([value.channels,value.online,value.scroll,Math.floor(value.now/60000)]);if(signature!==guideSignature){writeJSON(player.guidePath,value,{backup:false,sync:false});guideSignature=signature;}};
+  player.prepareGuide=()=>{const value=guideSnapshot(),signature=JSON.stringify([value.channels,value.online,value.offlineUsb,value.scroll,Math.floor(value.now/60000)]);if(signature!==guideSignature){writeJSON(player.guidePath,value,{backup:false,sync:false});guideSignature=signature;}};
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-ChannelBox-Version', VERSION);
     res.setHeader('X-Content-Type-Options', 'nosniff');

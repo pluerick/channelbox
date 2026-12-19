@@ -38,7 +38,7 @@ export class Library {
   stop(){this.stopping=true;}
   approved(item) {
     const source = this.sources.find(s => s.id === item.sourceId);
-    return Boolean(item.codec?.toLowerCase() === 'h264' && source && source.enabled !== false && (item.approval ?? source.approved) && item.duration > 0);
+    return Boolean(item.codec?.toLowerCase() === 'h264' && source && source.enabled !== false && !(source.kind === 'usb' && source.online === false) && (item.approval ?? source.approved) && item.duration > 0);
   }
   pool() { return this.items.filter(m => this.approved(m)); }
   async playbackPath(item) {

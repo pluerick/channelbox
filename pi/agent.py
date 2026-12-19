@@ -30,7 +30,7 @@ try:
 except ImportError:
     GuideStreamServer = None
 
-CLIENT_VERSION = '0.5.29'
+CLIENT_VERSION = '0.5.30'
 WIFI_STATUS_PATH = Path('/run/channelbox-wifi/status.json')
 POWER_HELPER = '/opt/channelbox/pi/power-helper.py'
 

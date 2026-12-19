@@ -38,7 +38,31 @@ def usb_volumes(devices, usb=False, usb_parents=None):
             yield device
         yield from usb_volumes(device.get('children', []), connected, usb_parents)
 
-def scan(run=subprocess.run, base=BASE):
+def cleanup_stale_mounts(run=subprocess.run, base=BASE, mounts_path=Path('/proc/mounts'), exists=None):
+    device_exists = exists or (lambda dev: Path(dev).exists())
+    base_prefix = Path(base).as_posix().rstrip('/') + '/'
+    unmounted = []
+    try:
+        lines = Path(mounts_path).read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return unmounted
+    for line in lines:
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        dev, mountpoint = parts[0], parts[1].replace('\\040', ' ')
+        if not mountpoint.startswith(base_prefix):
+            continue
+        if re.fullmatch(r'/dev/(?:sd[a-z]+[0-9]*|nvme[0-9]+n[0-9]+p?[0-9]*)', dev) and not device_exists(dev):
+            try:
+                run(['/usr/bin/umount', '-l', mountpoint], capture_output=True, text=True, check=False)
+                unmounted.append(mountpoint)
+            except OSError:
+                pass
+    return unmounted
+
+def scan(run=subprocess.run, base=BASE, mounts_path=Path('/proc/mounts'), device_exists=None):
+    cleanup_stale_mounts(run=run, base=base, mounts_path=mounts_path, exists=device_exists)
     result = run(['/usr/bin/lsblk', '--json', '--paths', '--output',
                   'NAME,PKNAME,PATH,TYPE,TRAN,FSTYPE,LABEL,UUID,MOUNTPOINTS'], capture_output=True, text=True, check=True)
     roots, warnings = [], []

@@ -554,6 +554,7 @@ class GuideRenderer:
         self.cached_start = None
         self.header_planes = None
         self.cached_featured_idx = None
+        self.cached_offline_usb = None
         self.row_cache = OrderedDict()  # (idx, start) -> (y_bytes, u_bytes, v_bytes)
         self.frame_y = bytearray(Y_PLANE_SIZE)
         self.frame_u = bytearray(U_PLANE_SIZE)
@@ -573,9 +574,15 @@ class GuideRenderer:
 
     def _ensure_header(self, data, featured_idx=0):
         now_key = data.get('now')
-        if self.header_planes is not None and now_key == self.cached_now_key and featured_idx == self.cached_featured_idx:
-            return
         online = data.get('online') or {}
+        offline_usb = bool(data.get('offlineUsb') or online.get('offlineUsb'))
+        if (
+            self.header_planes is not None
+            and now_key == self.cached_now_key
+            and featured_idx == self.cached_featured_idx
+            and offline_usb == self.cached_offline_usb
+        ):
+            return
         weather = online.get('weather') or []
         curr = online.get('currentWeather') or {}
         headers = data.get('headers') or []
@@ -591,38 +598,50 @@ class GuideRenderer:
             draw_text(24, 54, 20, 'TV GUIDE / 042', COLOR_SUBTITLE)
             draw_text(24, 88, 22, clock_label, COLOR_WHITE)
 
-            # Full-size framed News Panel (rotating headline centered in body)
-            fill_rect(256, 10, 415, 160, COLOR_CARD_BG)
-            fill_rect(256, 10, 415, 30, COLOR_NEWS_HDR)
-            draw_text(266, 16, 15, 'WORLD NEWS', COLOR_SUBTITLE)
-            line_step = 28
-            block_h = max(24, (len(featured_lines) - 1) * line_step + 24)
-            start_y = 40 + (130 - block_h) // 2
-            for li, line in enumerate(featured_lines):
-                draw_text(268, start_y + li * line_step, 21, line, COLOR_FEATURED, clip=(262, 42, 404, 124))
+            if offline_usb:
+                fill_rect(256, 10, 1003, 160, COLOR_CARD_BG)
+                fill_rect(256, 10, 1003, 30, COLOR_NEWS_HDR)
+                fill_rect(256, 40, 5, 130, COLOR_SUBTITLE)
+                draw_text(268, 16, 15, 'OFFLINE · USB PLAYBACK', COLOR_SUBTITLE)
+                draw_text(286, 62, 26, 'Network not available.', COLOR_FEATURED, clip=(280, 54, 960, 38))
+                draw_text(
+                    286, 106, 21,
+                    'Restart with no USB drive connected to configure network.',
+                    COLOR_WHITE, clip=(280, 98, 960, 36),
+                )
+            else:
+                # Full-size framed News Panel (rotating headline centered in body)
+                fill_rect(256, 10, 415, 160, COLOR_CARD_BG)
+                fill_rect(256, 10, 415, 30, COLOR_NEWS_HDR)
+                draw_text(266, 16, 15, 'WORLD NEWS', COLOR_SUBTITLE)
+                line_step = 28
+                block_h = max(24, (len(featured_lines) - 1) * line_step + 24)
+                start_y = 40 + (130 - block_h) // 2
+                for li, line in enumerate(featured_lines):
+                    draw_text(268, start_y + li * line_step, 21, line, COLOR_FEATURED, clip=(262, 42, 404, 124))
 
-            # Right Weather Panel: 3-day cards + Now temperature strip
-            defaults = ('TODAY', 'TOMORROW', 'NEXT DAY')
-            for i in range(3):
-                x = 687 + i * 194
-                day = weather[i] if i < len(weather) and isinstance(weather[i], dict) else {}
-                fill_rect(x, 10, 184, 118, COLOR_CARD_BG)
-                draw_text(x + 10, 18, 16, day.get('label') or defaults[i], COLOR_DAY_LABEL)
-                if draw_icon is not None:
-                    draw_icon(x + 128, 12, infer_weather_icon(day))
-                high = day.get('high')
-                low = day.get('low')
-                temp = f"H {'?' if high is None else high}  L {'?' if low is None else low} F"
-                draw_text(x + 10, 58, 21, temp, COLOR_WHITE)
-                draw_text(x + 10, 90, 16, day.get('condition') or '?', COLOR_WHITE, clip=(x + 6, 86, 172, 36))
+                # Right Weather Panel: 3-day cards + Now temperature strip
+                defaults = ('TODAY', 'TOMORROW', 'NEXT DAY')
+                for i in range(3):
+                    x = 687 + i * 194
+                    day = weather[i] if i < len(weather) and isinstance(weather[i], dict) else {}
+                    fill_rect(x, 10, 184, 118, COLOR_CARD_BG)
+                    draw_text(x + 10, 18, 16, day.get('label') or defaults[i], COLOR_DAY_LABEL)
+                    if draw_icon is not None:
+                        draw_icon(x + 128, 12, infer_weather_icon(day))
+                    high = day.get('high')
+                    low = day.get('low')
+                    temp = f"H {'?' if high is None else high}  L {'?' if low is None else low} F"
+                    draw_text(x + 10, 58, 21, temp, COLOR_WHITE)
+                    draw_text(x + 10, 90, 16, day.get('condition') or '?', COLOR_WHITE, clip=(x + 6, 86, 172, 36))
 
-            fill_rect(687, 134, 572, 36, COLOR_NOW_BAR)
-            fill_rect(687, 134, 4, 36, COLOR_SUBTITLE)
-            curr_temp = '?' if curr.get('temp') is None else curr.get('temp')
-            curr_cond = _safe_text(curr.get('condition') or '?')
-            draw_text(700, 143, 15, 'NOW', COLOR_DAY_LABEL)
-            draw_text(750, 140, 20, f"{curr_temp}\N{DEGREE SIGN}F · {curr_cond}", COLOR_WHITE, clip=(746, 136, 285, 32))
-            draw_text(1038, 143, 15, loc_text, COLOR_LOCATION, clip=(1034, 136, 218, 32))
+                fill_rect(687, 134, 572, 36, COLOR_NOW_BAR)
+                fill_rect(687, 134, 4, 36, COLOR_SUBTITLE)
+                curr_temp = '?' if curr.get('temp') is None else curr.get('temp')
+                curr_cond = _safe_text(curr.get('condition') or '?')
+                draw_text(700, 143, 15, 'NOW', COLOR_DAY_LABEL)
+                draw_text(750, 140, 20, f"{curr_temp}\N{DEGREE SIGN}F · {curr_cond}", COLOR_WHITE, clip=(746, 136, 285, 32))
+                draw_text(1038, 143, 15, loc_text, COLOR_LOCATION, clip=(1034, 136, 218, 32))
 
             fill_rect(0, 180, WIDTH, 42, COLOR_BAR_BG)
             draw_text(22, 188, 20, 'CH', COLOR_COLUMN_HDR)
@@ -636,6 +655,7 @@ class GuideRenderer:
             self.row_cache.clear()
         self.cached_now_key = now_key
         self.cached_featured_idx = featured_idx
+        self.cached_offline_usb = offline_usb
 
     def _get_row(self, idx, row, start):
         key = (idx, start)

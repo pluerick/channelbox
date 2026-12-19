@@ -109,9 +109,22 @@ test('holding power continuously for 10 seconds triggers a fresh lineup reset on
   assert.equal(ir.receive(frame('0x10',{repeat:true})),null);
 });
 
-test('enabling blank IR loads standard Insignia/Roku defaults, preserves custom overrides, and restores defaults on demand', () => {
+test('fresh IR starts enabled with standard Insignia/Roku defaults, respects explicit disable, preserves custom overrides, and restores defaults on demand', () => {
   let now = 1000, saves = 0;
-  const ir = new Infrared({}, { now: () => now, save: () => saves++ });
+  const fresh = new Infrared({}, { now: () => now, save: () => saves++ });
+  assert.equal(fresh.state().enabled, true);
+  for (const action of IR_ACTIONS) {
+    if (DEFAULT_IR_BINDINGS[action]) {
+      assert.equal(fresh.state().bindings[action].protocol, DEFAULT_IR_BINDINGS[action].protocol);
+      assert.equal(fresh.state().bindings[action].scancode, DEFAULT_IR_BINDINGS[action].scancode);
+    } else {
+      assert.equal(fresh.state().bindings[action], null);
+    }
+  }
+  assert.equal(fresh.receive({ protocol: 10, scancode: '0x86050a', repeat: false, toggle: false }), 'up');
+
+  const ir = new Infrared({ enabled: false }, { now: () => now, save: () => saves++ });
+  assert.equal(ir.state().enabled, false);
   ir.report({ supported: true, ready: true });
   ir.configure({ operation: 'enable', enabled: true });
   assert.equal(saves, 1);
@@ -123,6 +136,7 @@ test('enabling blank IR loads standard Insignia/Roku defaults, preserves custom 
       assert.equal(ir.state().bindings[action], null);
     }
   }
+  now += 400;
   assert.equal(ir.receive({ protocol: 10, scancode: '0x86050a', repeat: false, toggle: false }), 'up');
   now += 400;
   assert.equal(ir.receive({ protocol: 10, scancode: '0x860509', repeat: false, toggle: false }), 'digit-0');

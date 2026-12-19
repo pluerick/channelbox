@@ -71,3 +71,17 @@ class MediaTests(unittest.TestCase):
               'children':[{'type':'crypt','path':'/dev/mapper/media','fstype':'ext4','mountpoints':['/media/unlocked']}]}]}))
         result=media.scan(run)
         self.assertEqual(result['roots'][0]['path'],'/media/unlocked')
+    def test_stale_mount_for_removed_usb_device_is_lazily_unmounted(self):
+        calls=[]
+        def run(args,**kwargs):
+            calls.append(args)
+            return SimpleNamespace(stdout=json.dumps({'blockdevices':[]}) if 'lsblk' in args[0] else '')
+        with tempfile.TemporaryDirectory() as directory:
+            base=Path('/media/channelbox')
+            stale='/media/channelbox/OLD-USB'
+            mounts=Path(directory)/'mounts'
+            mounts.write_text(f'/dev/sda1 {stale} vfat ro 0 0\n/dev/mmcblk0p2 / ext4 rw 0 0\n',encoding='utf-8')
+            result=media.scan(run,base=base,mounts_path=mounts,device_exists=lambda dev: False)
+            self.assertEqual(result['roots'],[])
+            umounts=[call for call in calls if call[0].endswith('/umount')]
+            self.assertEqual(umounts,[['/usr/bin/umount','-l',stale]])

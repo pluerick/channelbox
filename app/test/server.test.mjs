@@ -601,17 +601,54 @@ test('standalone device auto-adds plugged-in USB H.264 media, powers on, and cle
 
   plugged = false;
   await app.checkUsbAutoplay();
+  await app.controller.tick();
   const unpluggedHealth = await (await get('/api/health')).json();
   assert.equal(unpluggedHealth.usbMediaReady, false);
+  assert.equal(app.library.sources.length, 0, 'unplugging an auto-added USB drive removes its library');
+  assert.equal(app.library.pool().length, 0, 'unplugged USB videos leave the playable pool immediately');
+  assert.notEqual(app.player.instruction().mode, 'play', 'player stops requesting the unplugged USB video');
 
-  // Re-plugging the USB drive later powers playback back on once.
+  // Re-plugging the USB drive later re-adds, scans, and powers playback back on once.
   plugged = true;
   await app.checkUsbAutoplay();
   const replugDeadline = Date.now() + 3000;
-  while (Date.now() < replugDeadline && !app.controller.power) {
+  while (Date.now() < replugDeadline && (!app.controller.power || app.library.pool().length === 0)) {
     await new Promise(resolve => setTimeout(resolve, 25));
   }
   assert.equal(app.controller.power, true);
+  assert.equal(app.library.pool().length, 1);
+});
+
+test('channel 042 guide marks offlineUsb when playing from USB without network', async t => {
+  const usbDir = await fs.mkdtemp(path.join(os.tmpdir(), 'channelbox-offline-usb-'));
+  await fs.writeFile(path.join(usbDir, 'Show.S01E01.mp4'), Buffer.alloc(128));
+  let online = false;
+  const storage = {
+    roots: async () => ({ roots: [{ path: usbDir, kind: 'usb', label: 'OFFLINEUSB' }], warnings: [] }),
+    mounted: async () => true,
+    browse: async folder => ({ path: folder, folders: [], parent: null }),
+    classify: async () => ({ path: usbDir, kind: 'usb', label: 'OFFLINEUSB' }),
+  };
+  const { app, get } = await fixture(t, { remote: true, storage, isOnline: () => online });
+  t.after(async () => { await fs.rm(usbDir, { recursive: true, force: true }); });
+  app.library.probeMedia = async () => ({ codec: 'h264', duration: 900, width: 1280, height: 720, metadataVersion: 1 });
+
+  await app.checkUsbAutoplay();
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline && app.library.pool().length === 0) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.equal(app.library.pool().length, 1);
+
+  const offlineGuide = await (await get('/api/guide')).json();
+  assert.equal(offlineGuide.offlineUsb, true);
+  assert.equal(offlineGuide.online.offlineUsb, true);
+  assert.match(offlineGuide.online.offlineMessage, /Restart with no USB drive connected/);
+
+  online = true;
+  const onlineGuide = await (await get('/api/guide')).json();
+  assert.equal(onlineGuide.offlineUsb, false);
+  assert.equal(onlineGuide.online.offlineUsb, false);
 });
 
 test('software update check compares versions and install starts updater only on standalone device', async t => {

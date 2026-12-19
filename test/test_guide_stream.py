@@ -189,6 +189,27 @@ class GuideStreamTests(unittest.TestCase):
             finally:
                 srv.close()
 
+    def test_offline_usb_guide_replaces_news_and_weather_with_setup_message(self):
+        with tempfile.TemporaryDirectory() as directory:
+            guide_file = Path(directory) / 'guide.json'
+            now = 1800000000000
+            guide_file.write_text(json.dumps({
+                'now': now, 'clock': '3:12 PM', 'headers': ['3:00 PM', '3:30 PM', '4:00 PM'],
+                'offlineUsb': True,
+                'online': {'offlineUsb': True, 'headlines': ['Should not appear']},
+                'channels': [{'channel': 1, 'kind': 'video', 'title': 'USB Show',
+                              'programs': [{'title': 'USB Show', 'startsAt': now - 1000, 'endsAt': now + 3600000}]}],
+            }), encoding='utf-8')
+            canvas = FakeCanvas()
+            renderer = guide_stream.GuideRenderer(guide_file, canvas=canvas)
+            renderer.render_frame(now, tick=1.0)
+            hdr_texts = canvas.renders[0][2]
+            self.assertIn('Network not available.', hdr_texts)
+            self.assertIn('Restart with no USB drive connected to configure network.', hdr_texts)
+            self.assertNotIn('WORLD NEWS', hdr_texts)
+            self.assertNotIn('Should not appear', hdr_texts)
+            renderer.close()
+
     def test_extract_mp3_audio_frames_and_music_stream_looping(self):
         # Build synthetic ID3v2 header (10 + 5 bytes) + valid 417-byte MPEG-1 Layer III 128kbps 44.1kHz frames + ID3v1 tail.
         # Header: 0xFF 0xFB (MPEG1 Layer3), 0x90 (128kbps idx=9, 44100Hz idx=0, pad=0) -> 417 bytes/frame, ~0.026122s/frame

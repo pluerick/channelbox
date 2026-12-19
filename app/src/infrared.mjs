@@ -30,8 +30,14 @@ const actionName=action=>({power:'Power',up:'Channel up',down:'Channel down',las
 
 export class Infrared {
   constructor(saved = {}, { now = Date.now, save = () => {} } = {}) {
-    this.now = now; this.save = save; this.enabled = saved.enabled === true; this.bindings = {};
-    for (const action of IR_ACTIONS) { try { if (saved.bindings?.[action]) this.bindings[action] = irCode(saved.bindings[action]); } catch {} }
+    this.now = now; this.save = save;
+    const isFresh = saved == null || typeof saved.enabled !== 'boolean';
+    this.enabled = isFresh ? true : saved.enabled === true;
+    this.bindings = {};
+    for (const action of IR_ACTIONS) { try { if (saved?.bindings?.[action]) this.bindings[action] = irCode(saved.bindings[action]); } catch {} }
+    if (isFresh && Object.keys(this.bindings).length === 0) {
+      this.bindings = defaultBindings();
+    }
     this.learning = null; this.lastSignal = null; this.message = ''; this.receiver = null; this.press = null;
   }
   data() { return { enabled: this.enabled, bindings: this.bindings }; }

@@ -69,7 +69,7 @@ test('an unplugged USB drive retains its index instead of treating its empty mou
   const source=library.add(dir,true);source.kind='usb';source.mountRoot=dir;
   await library.scan();assert.equal(library.items.length,1);
   mounted=false;await fs.unlink(file);await library.scan();
-  assert.equal(source.online,false);assert.equal(library.items.length,1);assert.equal(library.pool().length,1);
+  assert.equal(source.online,false);assert.equal(library.items.length,1);assert.equal(library.pool().length,0);
 });
 test('device playback returns local media and a local guide without starting or exposing a conversion stream',async()=>{
   const player=new DevicePlayer();
