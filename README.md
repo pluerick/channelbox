@@ -4,6 +4,9 @@
 
 - [Photo pinout and soldering diagram](docs/wiring.md): the Pi mounted in the
   enclosure, physical pin numbers, separate grounds, and IR receiver legs.
+- [Jellyfin Live TV bridge](jellyfin/README.md): run ChannelBox's 200-channel
+  dial directly inside an existing Jellyfin server with M3U + XMLTV + Intel
+  VAAPI/QSV transcoding (supports HEVC/AV1/4K with no conversion needed).
 - [Model 1 - compact enclosure](hardware/enclosures/model-1-compact/README.md):
   enlarged recessed SD-card opening, 88 x 68 x 38 mm.
 - [Model 2 - retro cable box](hardware/enclosures/model-2-cable-box/README.md):
