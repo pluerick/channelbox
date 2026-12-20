@@ -130,6 +130,15 @@ fi
 if (( dry_run == 0 )); then
   data_dir="$(dirname "$state_file")"
   if (( is_firstboot == 1 )); then
+    # Expand root partition & ext4 filesystem online to fill the target SD card
+    # (safe no-op if the card is already expanded).
+    if command -v growpart >/dev/null 2>&1 && command -v resize2fs >/dev/null 2>&1; then
+      root_src="$(findmnt -n -o SOURCE / 2>/dev/null || true)"
+      if [[ "$root_src" =~ ^(/dev/mmcblk[0-9]+)p([0-9]+)$ ]]; then
+        growpart "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" >/dev/null 2>&1 || true
+        resize2fs "$root_src" >/dev/null 2>&1 || true
+      fi
+    fi
     rm -f "$state_file" "$data_dir/catalog.json" "$data_dir"/credentials* "$firstboot_file"
     node_bin=/opt/channelbox-node/bin/node
     if [[ ! -x "$node_bin" ]]; then

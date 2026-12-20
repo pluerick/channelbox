@@ -93,11 +93,22 @@ class IdentityTests(unittest.TestCase):
         identity_src = SCRIPT.read_text(encoding='utf-8')
         self.assertIn('chown --reference="$data_dir"', identity_src)
         self.assertIn('chown --reference="$client_dir"', identity_src)
+        self.assertIn('growpart', identity_src)
+        self.assertIn('resize2fs', identity_src)
 
         prep_src = (SCRIPT.parent / 'prepare-image.sh').read_text(encoding='utf-8')
         self.assertIn('/etc/netplan/*.yaml', prep_src)
         self.assertIn('/boot/firmware/network-config', prep_src)
         self.assertIn('99-channelbox-no-network.cfg', prep_src)
+        self.assertIn('apt-get clean', prep_src)
+        self.assertIn('journalctl --vacuum-size=4M', prep_src)
+
+        bash = find_bash()
+        if bash:
+            shrink = SCRIPT.parent / 'shrink-image.sh'
+            self.assertTrue(shrink.is_file())
+            res = subprocess.run([bash, '-n', str(shrink)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(res.returncode, 0, res.stderr)
 
 
 if __name__ == '__main__':

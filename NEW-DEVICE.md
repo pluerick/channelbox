@@ -46,7 +46,16 @@ sudo bash /opt/channelbox/pi/prepare-image.sh
 sudo poweroff
 ```
 
-2. Clone the microSD card (for example with Win32DiskImager or Raspberry Pi Imager / `dd`).
-3. Put the cloned SD card into a new Pi Zero 2 W and power it on:
-   - `channelbox-identity.service` detects the new Pi board serial on first boot, assigns a new unique **`channelbox-<4hex>`** hostname, regenerates fresh internal device keys, and wipes any cloned Wi-Fi profile/catalog.
-   - `channelbox-wifi-setup.service` starts its **`ChannelBox-<4HEX>`** Wi-Fi Setup Hotspot on HDMI and phone.
+2. Clone the microSD card to a `.img` file (for example with **Win32DiskImager** Read).
+3. **Shrink the `.img` once** so it fits on *any* 8 GB / 16 GB / 32 GB+ microSD card (different 16 GB cards vary slightly in exact sector count, so raw unshrunk reads often fail to fit):
+   - Copy the `.img` to an Ubuntu machine (or open **WSL** on Windows) and run:
+
+```bash
+sudo bash pi/shrink-image.sh channelbox.img channelbox-golden.img
+```
+
+   - This shrinks the image from ~15 GB down to **~3.6 GB**, preserves the `PARTUUID`, and flashes 4× faster in Win32DiskImager or Raspberry Pi Imager.
+4. Put the cloned SD card into a new Pi Zero 2 W and power it on:
+   - `channelbox-identity.service` **automatically expands** the root partition and ext4 filesystem online to fill the entire target SD card on first boot (`growpart` + `resize2fs`).
+   - It detects the new Pi board serial, assigns a new unique **`channelbox-<4hex>`** hostname, regenerates fresh internal device keys, and enables IR with the 13 standard Insignia/Roku (`0x8605`) defaults.
+   - `channelbox-wifi-setup.service` starts its **`ChannelBox-<4HEX>`** Wi-Fi Setup Hotspot on HDMI and phone (or plays right away if a USB media drive is plugged in).

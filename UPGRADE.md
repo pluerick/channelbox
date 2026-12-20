@@ -1,4 +1,6 @@
-# Migrate to standalone ChannelBox 0.5.30
+# Migrate to standalone ChannelBox 0.5.31
+
+0.5.31 adds automatic first-boot root partition & ext4 expansion (`growpart` + `resize2fs`) in `pi/ensure-identity.sh`, apt/journal cleanup in `pi/prepare-image.sh`, and a new `pi/shrink-image.sh` helper so golden `.img` files shrink down to ~3.6 GB and flash onto any 8 GB / 16 GB / 32 GB+ microSD card regardless of sector count variance.
 
 0.5.30 enables IR by default with the 13 standard Insignia/Roku TV (`0x8605`) codes preloaded on fresh/imaged devices (while preserving existing saved IR settings on upgrades), replaces the TV Guide (`042`) news & weather panels with an offline setup notice when playing from USB without Wi-Fi, and fixes hot-unplugging/swapping USB drives so auto-added libraries are cleaned up immediately, offline USB items leave the playable pool, and stale `/media/channelbox/*` mounts are unmounted automatically (`pi/media-helper.py`).
 
@@ -133,7 +135,7 @@ bash ~/channelbox-standalone/pi/install-standalone.sh
 ```
 
 From Windows Command Prompt, run `ChannelBox.cmd` to start or refresh the PC preview. Confirm
-both app and display show 0.5.30. Native decode speed and SMB seek latency still
+both app and display show 0.5.31. Native decode speed and SMB seek latency still
 depend on the file, decoder and network; the patch does not transcode media.
 
 This release **requires a Pi update**. The old PC-server updater is replaced by
@@ -207,7 +209,7 @@ private. It checks the bundle and module imports before stopping services.
 
 ## Verify and retire Docker
 
-Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.30**. Check a
+Open **http://&lt;pi-ip&gt;:8778/** (or `http://channelbox-<xxxx>.local:8778/`). App/display should report **0.5.31**. Check a
 video, guide 042, channel surfing, power/buttons/IR, and USB or SD folders.
 USB/SD playback should work with the PC shut down. SMB playback still needs its
 file server. The first boot creates a fresh lineup using H.264 files.

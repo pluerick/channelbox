@@ -104,7 +104,7 @@ sudo chown -R root:root /opt/channelbox
 # must remain readable by the service user after ownership changes to root.
 sudo find /opt/channelbox -type d -exec chmod 0755 {} +
 sudo find /opt/channelbox -type f -exec chmod 0644 {} +
-sudo chmod 0755 /opt/channelbox/pi/media-helper.py /opt/channelbox/pi/smb-helper.py /opt/channelbox/pi/wifi-setup.py /opt/channelbox/pi/ensure-identity.sh /opt/channelbox/pi/prepare-image.sh /opt/channelbox/pi/update-helper.py /opt/channelbox/pi/power-helper.py
+sudo chmod 0755 /opt/channelbox/pi/media-helper.py /opt/channelbox/pi/smb-helper.py /opt/channelbox/pi/wifi-setup.py /opt/channelbox/pi/ensure-identity.sh /opt/channelbox/pi/prepare-image.sh /opt/channelbox/pi/shrink-image.sh /opt/channelbox/pi/update-helper.py /opt/channelbox/pi/power-helper.py
 sudo install -m 0755 "$cb_root/pi/prepare-ir.sh" /opt/channelbox-client/prepare-ir.sh
 cb_decoder=''; cb_hwdec='auto-safe'
 cb_hwdec_help="$(mpv --hwdec=help 2>/dev/null || true)"
@@ -310,7 +310,7 @@ for attempt in range(30):
     try:
         with urllib.request.urlopen('http://127.0.0.1:8779/api/health',timeout=2) as response:
             state=json.load(response)
-        if state.get('mode')=='standalone-pi' and state.get('version')=='0.5.30':break
+        if state.get('mode')=='standalone-pi' and state.get('version')=='0.5.31':break
     except OSError:pass
     time.sleep(1)
 else:raise SystemExit('The local app did not start. Check journalctl -u channelbox -u channelbox-client.')

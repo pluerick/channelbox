@@ -1,4 +1,4 @@
-# Standalone Pi app 0.5.30
+# Standalone Pi app 0.5.31
 
 Run `bash pi/install-standalone.sh` from the extracted full standalone bundle.
 The app, player, phone interface and GPIO/IR controls run on this Pi. No PC

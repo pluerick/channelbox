@@ -24,6 +24,11 @@ fi
 # Remove device-specific pairing codes, catalog, schedules, and SMB vault secrets.
 rm -rf /var/lib/channelbox/* /var/lib/channelbox-backup/* 2>/dev/null || true
 
+# Clear apt package cache and trim old journals so the shrunk golden image stays small.
+apt-get clean 2>/dev/null || true
+rm -rf /var/cache/apt/archives/*.deb /var/tmp/channelbox-install.* 2>/dev/null || true
+journalctl --vacuum-size=4M 2>/dev/null || true
+
 # Force fresh hostname (channelbox-XXXX) and new pairing identity on next boot.
 rm -f /etc/channelbox-client/board-serial
 install -d -m 0755 /etc/channelbox-client
@@ -33,3 +38,4 @@ hostnamectl set-hostname channelbox 2>/dev/null || hostname channelbox 2>/dev/nu
 
 echo 'This SD card is ready to clone as a ChannelBox golden image.'
 echo 'Power off now without rebooting on this Pi: sudo poweroff'
+echo 'After reading the .img file, shrink it once on Ubuntu/WSL with: sudo bash pi/shrink-image.sh <source.img> <golden.img>'
