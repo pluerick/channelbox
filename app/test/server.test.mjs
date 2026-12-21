@@ -611,7 +611,7 @@ test('standalone device auto-adds plugged-in USB H.264 media, powers on, and cle
   // Re-plugging the USB drive later re-adds, scans, and powers playback back on once.
   plugged = true;
   await app.checkUsbAutoplay();
-  const replugDeadline = Date.now() + 3000;
+  const replugDeadline = Date.now() + 5500;
   while (Date.now() < replugDeadline && (!app.controller.power || app.library.pool().length === 0)) {
     await new Promise(resolve => setTimeout(resolve, 25));
   }

@@ -72,4 +72,10 @@ class StandaloneInstallTests(unittest.TestCase):
             SOURCE,
         )
 
+    def test_installer_caps_tailscaled_memory_and_disables_apt_daily_timers(self):
+        self.assertIn('GOMEMLIMIT=32MiB', SOURCE)
+        self.assertIn('GOGC=25', SOURCE)
+        self.assertIn('apt-daily.timer', SOURCE)
+        self.assertIn('apt-daily-upgrade.timer', SOURCE)
+
 if __name__=='__main__':unittest.main()

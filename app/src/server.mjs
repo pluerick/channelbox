@@ -151,7 +151,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   let usbAutoPlayPending = false;
   const deviceWaiters = new Set();
   const notifyDevice = () => { for (const wake of deviceWaiters) wake(); deviceWaiters.clear(); };
-  const scanPacer=remote?new ScanPacer({ shouldPause: () => !manualScan && controller.power && scheduler.data.pool.length > 0 }):null;
+  const scanPacer=remote?new ScanPacer({ quietMs: 4000, shouldPause: () => !manualScan && controller.power && scheduler.data.pool.length > 0 }):null;
   if(scanPacer){library.beforeProbe=()=>scanPacer.wait();library.scanPaused=()=>scanPacer.paused;}
   const player = remote ? new DevicePlayer() : new Player(root, settings);
   if (remote) player.onChange = notifyDevice;

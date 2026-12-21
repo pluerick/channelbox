@@ -74,8 +74,23 @@ if ! command -v tailscale >/dev/null; then
   rm -f -- "$cb_temp/tailscale-install.sh"
 fi
 if command -v tailscale >/dev/null; then
+  cb_ts_dropin=/etc/systemd/system/tailscaled.service.d/channelbox-memory.conf
+  cb_ts_conf=$'[Service]\nEnvironment="GOMEMLIMIT=32MiB"\nEnvironment="GOGC=25"\n'
+  cb_ts_changed=false
+  if [[ ! -f "$cb_ts_dropin" ]] || [[ "$(cat "$cb_ts_dropin" 2>/dev/null)" != "$cb_ts_conf" ]]; then
+    sudo install -d -m 0755 /etc/systemd/system/tailscaled.service.d
+    printf '%s' "$cb_ts_conf" | sudo tee "$cb_ts_dropin" >/dev/null
+    sudo systemctl daemon-reload
+    cb_ts_changed=true
+  fi
   sudo systemctl enable --now tailscaled.service 2>/dev/null || true
+  if $cb_ts_changed; then
+    sudo systemctl restart tailscaled.service 2>/dev/null || true
+  fi
 fi
+for cb_timer in apt-daily.timer apt-daily-upgrade.timer; do
+  sudo systemctl disable --now "$cb_timer" 2>/dev/null || true
+done
 "$cb_node" --check "$cb_root/app/src/server.mjs"
 "$cb_node" --input-type=module - "$cb_root" <<'JS'
 import path from 'node:path';
