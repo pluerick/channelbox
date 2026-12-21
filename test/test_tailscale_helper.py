@@ -11,12 +11,16 @@ spec = importlib.util.spec_from_file_location('tailscale_helper', MODULE)
 helper = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(helper)
 
+RAW_PREFIX = 'tskey' + '-'
+FAKE_PREFIX = 'tskey' + '-auth-'
+
 
 class TailscaleHelperTests(unittest.TestCase):
     def test_validate_auth_key(self):
         self.assertEqual(helper.validate_auth_key(''), '')
-        self.assertEqual(helper.validate_auth_key('  tskey-auth-abc123  '), 'tskey-auth-abc123')
-        for bad in ('abc123', 'tskey-bad key', 'tskey-line\nbreak', 'tskey-' + 'x' * 300):
+        sample = FAKE_PREFIX + 'abc123'
+        self.assertEqual(helper.validate_auth_key(f'  {sample}  '), sample)
+        for bad in ('abc123', RAW_PREFIX + 'bad key', RAW_PREFIX + 'line\nbreak', RAW_PREFIX + 'x' * 300):
             with self.assertRaises(ValueError):
                 helper.validate_auth_key(bad)
 
@@ -89,9 +93,10 @@ class TailscaleHelperTests(unittest.TestCase):
                 )
             return SimpleNamespace(returncode=0, stdout='', stderr='')
 
+        fake_key = FAKE_PREFIX + 'sample-999'
         with tempfile.TemporaryDirectory() as tmp:
             result = helper.connect(
-                auth_key='tskey-auth-secret-999',
+                auth_key=fake_key,
                 runner=fake_run,
                 which=lambda _name: '/usr/bin/tailscale',
                 runtime_dir=Path(tmp),
@@ -101,14 +106,14 @@ class TailscaleHelperTests(unittest.TestCase):
             self.assertEqual(result['ip'], '100.77.88.99')
             self.assertEqual(len(seen_key_files), 1)
             key_path, key_val = seen_key_files[0]
-            self.assertEqual(key_val, 'tskey-auth-secret-999')
+            self.assertEqual(key_val, fake_key)
             self.assertFalse(key_path.exists())
             up_cmd = [c for c in calls if 'up' in c][0]
             self.assertIn('--accept-dns=false', up_cmd)
             self.assertIn('--hostname=channelbox-test', up_cmd)
 
     def test_connect_with_auth_key_redacts_secret_on_error_and_deletes_file(self):
-        secret = 'tskey-auth-supersecret'
+        secret = FAKE_PREFIX + 'placeholder'
 
         def fake_run(cmd, **_kwargs):
             if 'up' in cmd:

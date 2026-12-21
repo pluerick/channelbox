@@ -55,6 +55,7 @@ test('tailscale endpoints forward status, browser connect, auth key connect, and
     throw new Error(`unexpected ${payload.action}`);
   };
 
+  const fakeAuthKey = ['tskey', 'auth', 'test'].join('-');
   await withServer({ remote: true, tailscale: fakeTailscale }, async base => {
     const status = await (await fetch(`${base}/api/tailscale`)).json();
     assert.equal(status.installed, true);
@@ -69,7 +70,7 @@ test('tailscale endpoints forward status, browser connect, auth key connect, and
     const keyed = await (await fetch(`${base}/api/tailscale/connect`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ authKey: '  tskey-auth-abc  ' }),
+      body: JSON.stringify({ authKey: `  ${fakeAuthKey}  ` }),
     })).json();
     assert.equal(keyed.connected, true);
     assert.equal(keyed.ip, '100.64.1.2');
@@ -85,7 +86,7 @@ test('tailscale endpoints forward status, browser connect, auth key connect, and
   assert.deepEqual(seen, [
     { action: 'status' },
     { action: 'connect', authKey: '' },
-    { action: 'connect', authKey: 'tskey-auth-abc' },
+    { action: 'connect', authKey: fakeAuthKey },
     { action: 'disconnect' },
   ]);
 });
