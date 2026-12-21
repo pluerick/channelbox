@@ -24,6 +24,13 @@ fi
 # Remove device-specific pairing codes, catalog, schedules, and SMB vault secrets.
 rm -rf /var/lib/channelbox/* /var/lib/channelbox-backup/* 2>/dev/null || true
 
+# Reset Tailscale node identity so cloned SD cards never share a Tailscale login or IP.
+if command -v tailscale >/dev/null 2>&1; then
+  tailscale logout 2>/dev/null || true
+fi
+systemctl stop tailscaled.service 2>/dev/null || true
+rm -rf /var/lib/tailscale/* /run/channelbox-tailscale/* /tmp/tailscale-up.log 2>/dev/null || true
+
 # Clear apt package cache and trim old journals so the shrunk golden image stays small.
 apt-get clean 2>/dev/null || true
 rm -rf /var/cache/apt/archives/*.deb /var/tmp/channelbox-install.* 2>/dev/null || true

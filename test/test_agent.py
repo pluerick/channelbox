@@ -917,4 +917,22 @@ class ReceiverTests(unittest.TestCase):
             self.assertEqual(cpu_c, 51.2)
             self.assertEqual(rssi, -58)
 
+    def test_local_hosts_includes_lan_and_tailscale_ips(self):
+        probed = []
+        class FakeSock:
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def connect(self, addr):
+                probed.append(addr[0])
+                self._ip = '100.64.2.3' if addr[0] == '100.100.100.100' else '192.168.0.48'
+            def getsockname(self): return (self._ip, 12345)
+        with patch.object(agent.socket, 'socket', return_value=FakeSock()), \
+             patch.object(agent.socket, 'gethostname', return_value='channelbox-6a55'):
+            hosts = agent.local_hosts('http://127.0.0.1:8779')
+        self.assertIn('192.0.2.1', probed)
+        self.assertIn('100.100.100.100', probed)
+        self.assertIn('192.168.0.48', hosts)
+        self.assertIn('100.64.2.3', hosts)
+        self.assertIn('channelbox-6a55.local', hosts)
+
 if __name__=='__main__':unittest.main()

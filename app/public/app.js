@@ -3,6 +3,7 @@ let state, catalogue = [], page = 0, mediaLimit = 100, activeTab = 'remote', clo
 let editingSource = null;
 let renderedVersion = null;
 let irBusy = false, irSelected = null, controlEpoch = 0;
+let tailscaleState = null, tailscaleBusy = false;
 const IR_ACTIONS = ['power','up','down','last','guide','subtitles',...Array.from({length:10},(_,i)=>'digit-'+i)];
 const irName = action => ({power:'Power','new-lineup':'Fresh lineup',up:'Channel up',down:'Channel down',last:'Last channel',guide:'TV Guide',subtitles:'Subtitles (CC)'}[action] || 'Digit '+action.slice(-1));
 let remoteOnly = (typeof location !== 'undefined' && (location.pathname === '/remote' || /(?:^|[?&])view=remote(?:&|$)/.test(location.search || '')));
@@ -89,6 +90,7 @@ function render() {
     $('subtitles-toggle').setAttribute?.('aria-pressed', String(subsOn));
   }
   if ($('system-power-controls')) $('system-power-controls').hidden = development;
+  renderTailscale();
   $('welcome').hidden = state.mediaCount > 0 && !state.demo.running;
   $('make-demo').hidden=!development; $('make-demo').disabled = state.demo.running; $('make-demo').textContent = state.demo.running ? 'Making test signals…' : 'Create demo clips';
   const error = state.error || state.player.error || state.demo.error || (state.player.backend === 'missing' ? 'Video player missing. Install mpv, then restart ChannelBox.' : state.player.backend === 'simulation' ? 'Simulation mode: clocks work, but no video is being played.' : '');
@@ -166,6 +168,66 @@ async function poll() {
   const epoch=controlEpoch;
   try { const result=await api('status'); if(epoch===controlEpoch){state=result;render();} }
   catch (e) { $('connection').textContent = 'Device unavailable'; $('connection').parentElement.classList.remove('online'); }
+  if (activeTab === 'device' && tailscaleState?.state === 'NeedsLogin' && !tailscaleBusy) void refreshTailscale();
+}
+function renderTailscale() {
+  const card = $('tailscale-card');
+  if (!card) return;
+  const development = state?.environment === 'development';
+  const supported = tailscaleState ? tailscaleState.supported !== false : !development;
+  card.hidden = development || !supported;
+  if (card.hidden) return;
+  const ts = tailscaleState || {};
+  const statusEl = $('tailscale-status');
+  const authBox = $('tailscale-auth-box');
+  const authLink = $('tailscale-auth-link');
+  const browserBtn = $('tailscale-browser');
+  const refreshBtn = $('tailscale-refresh');
+  const disconnectBtn = $('tailscale-disconnect');
+  const keyInput = $('tailscale-authkey');
+  const keyBtn = $('tailscale-connect-key');
+  const safeAuthUrl = typeof ts.authUrl === 'string' && ts.authUrl.startsWith('https://login.tailscale.com/') ? ts.authUrl : '';
+  if (statusEl) {
+    if (!tailscaleState) statusEl.textContent = 'Checking Tailscale status…';
+    else if (!ts.installed) statusEl.textContent = 'Tailscale is not installed on this Pi yet. Run Software update to install it.';
+    else if (ts.connected) {
+      const label = [ts.ip, ts.dnsName || ts.hostname].filter(Boolean).join(' · ');
+      statusEl.textContent = `Connected · ${label}${ts.tailnet ? ` (${ts.tailnet})` : ''}`;
+    } else if (ts.state === 'NeedsLogin' && safeAuthUrl) {
+      statusEl.textContent = 'Waiting for browser sign-in…';
+    } else if (ts.state === 'NeedsLogin') {
+      statusEl.textContent = 'Ready to sign in to Tailscale.';
+    } else {
+      statusEl.textContent = 'Not connected.';
+    }
+  }
+  if (authBox && authLink) {
+    authBox.hidden = !safeAuthUrl || Boolean(ts.connected);
+    if (safeAuthUrl && !ts.connected) {
+      authLink.href = safeAuthUrl;
+      authLink.textContent = safeAuthUrl;
+    }
+  }
+  const usable = Boolean(tailscaleState && ts.installed);
+  if (browserBtn) {
+    browserBtn.hidden = Boolean(ts.connected);
+    browserBtn.disabled = tailscaleBusy || !usable;
+  }
+  if (refreshBtn) refreshBtn.disabled = tailscaleBusy;
+  if (disconnectBtn) {
+    disconnectBtn.hidden = !ts.connected && ts.state !== 'NeedsLogin';
+    disconnectBtn.disabled = tailscaleBusy || !usable;
+  }
+  if (keyInput) keyInput.disabled = tailscaleBusy || !usable;
+  if (keyBtn) keyBtn.disabled = tailscaleBusy || !usable;
+}
+async function refreshTailscale() {
+  try {
+    tailscaleState = await api('tailscale');
+    renderTailscale();
+  } catch (e) {
+    if ($('tailscale-result')) $('tailscale-result').textContent = e.message;
+  }
 }
 async function loadLibrary() {
   try {
@@ -185,6 +247,7 @@ document.querySelectorAll('[data-tab]').forEach(button => button.addEventListene
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === button));
   document.querySelectorAll('.panel').forEach(panel => { panel.hidden = panel.id !== activeTab; });
   if (activeTab === 'library') {void loadLibrary();if(typeof refreshStorage==='function')void refreshStorage();}
+  if (activeTab === 'device') {void refreshTailscale();}
 }));
 document.querySelectorAll('[data-digit]').forEach(button=>button.addEventListener('click',()=>void action('digit-'+button.dataset.digit)));
 $('last-channel')?.addEventListener('click',()=>void action('last'));
@@ -278,7 +341,7 @@ $('update-install')?.addEventListener('click', async () => {
   if ($('update-result')) $('update-result').textContent = 'Starting update… ChannelBox will restart automatically.';
   try {
     await api('update/install', {});
-    const deadline = Date.now() + 180000;
+    const deadline = Date.now() + 420000;
     let sawRestart = false;
     while (Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 3000));
@@ -337,6 +400,59 @@ async function sendSystemPower(powerAction) {
 }
 $('system-reboot')?.addEventListener('click', () => { void sendSystemPower('reboot'); });
 $('system-poweroff')?.addEventListener('click', () => { void sendSystemPower('poweroff'); });
+$('tailscale-refresh')?.addEventListener('click', () => { void refreshTailscale(); });
+$('tailscale-browser')?.addEventListener('click', async () => {
+  if (tailscaleBusy) return;
+  tailscaleBusy = true; renderTailscale();
+  if ($('tailscale-result')) $('tailscale-result').textContent = 'Starting Tailscale sign-in…';
+  try {
+    tailscaleState = await api('tailscale/connect', {});
+    if ($('tailscale-result')) {
+      $('tailscale-result').textContent = tailscaleState?.connected
+        ? `Connected to Tailscale at ${tailscaleState.ip}.`
+        : tailscaleState?.authUrl
+          ? 'Open the sign-in link above to approve this Pi.'
+          : 'Waiting for sign-in link. Click Refresh in a few seconds.';
+    }
+  } catch (e) {
+    if ($('tailscale-result')) $('tailscale-result').textContent = e.message;
+  } finally {
+    tailscaleBusy = false; renderTailscale();
+  }
+});
+$('tailscale-key-form')?.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (tailscaleBusy) return;
+  const authKey = ($('tailscale-authkey')?.value || '').trim();
+  if (!authKey) {
+    if ($('tailscale-result')) $('tailscale-result').textContent = 'Paste a Tailscale auth key (starts with tskey-).';
+    return;
+  }
+  tailscaleBusy = true; renderTailscale();
+  if ($('tailscale-result')) $('tailscale-result').textContent = 'Connecting with auth key…';
+  try {
+    tailscaleState = await api('tailscale/connect', { authKey });
+    if ($('tailscale-authkey')) $('tailscale-authkey').value = '';
+    if ($('tailscale-result')) $('tailscale-result').textContent = tailscaleState?.connected ? `Connected to Tailscale at ${tailscaleState.ip}.` : 'Tailscale updated.';
+  } catch (e) {
+    if ($('tailscale-result')) $('tailscale-result').textContent = e.message;
+  } finally {
+    tailscaleBusy = false; renderTailscale();
+  }
+});
+$('tailscale-disconnect')?.addEventListener('click', async () => {
+  if (tailscaleBusy) return;
+  tailscaleBusy = true; renderTailscale();
+  if ($('tailscale-result')) $('tailscale-result').textContent = 'Disconnecting from Tailscale…';
+  try {
+    tailscaleState = await api('tailscale/disconnect', {});
+    if ($('tailscale-result')) $('tailscale-result').textContent = 'Disconnected from Tailscale.';
+  } catch (e) {
+    if ($('tailscale-result')) $('tailscale-result').textContent = e.message;
+  } finally {
+    tailscaleBusy = false; renderTailscale();
+  }
+});
 $('remote-only-toggle')?.addEventListener('click', () => { remoteOnly = !remoteOnly; applyRemoteOnly(); });
 $('exit-remote-only')?.addEventListener('click', () => { remoteOnly = false; applyRemoteOnly(); });
 $('fullscreen').addEventListener('click', async () => { try { await api('fullscreen', {}); } catch (e) { toast(e.message); } });
@@ -350,7 +466,7 @@ function sourceFields() {
   $('network-fields').hidden = !network; $('source-username').required = network;
   $('source-path-label').textContent = network ? 'Share or folder path' : 'Folder or video file';
   $('source-path').placeholder = network ? '\\\\server\\media\\TV or smb://server/media/TV' : 'D:\\Movies or /mnt/media/TV';
-  $('source-help').textContent = network ? 'Use the share name, for example smb://192.168.1.100/Media. No mapped drive is needed.' : 'Choose a USB drive or SD-card folder, or enter a folder path on this device. Only H.264 video is indexed.';
+  $('source-help').textContent = network ? 'Use a LAN or Tailscale share address, for example smb://192.168.1.100/Media or smb://100.x.y.z/channelbox-media.' : 'Choose a USB drive or SD-card folder, or enter a folder path on this device. Only H.264 video is indexed.';
   $('password-help').textContent = editingSource?.type === 'smb' && editingSource.passwordSaved ? 'A password is saved. Leave blank to keep it, enter a replacement, or select Use an empty password.' : 'Saved on this device. Your Windows network logins are not used.';
   $('source-password').disabled = $('source-empty-password').checked;
 }

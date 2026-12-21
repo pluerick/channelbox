@@ -58,4 +58,5 @@ sudo bash pi/shrink-image.sh channelbox.img channelbox-golden.img
 4. Put the cloned SD card into a new Pi Zero 2 W and power it on:
    - `channelbox-identity.service` **automatically expands** the root partition and ext4 filesystem online to fill the entire target SD card on first boot (`growpart` + `resize2fs`).
    - It detects the new Pi board serial, assigns a new unique **`channelbox-<4hex>`** hostname, regenerates fresh internal device keys, and enables IR with the 13 standard Insignia/Roku (`0x8605`) defaults.
+   - Tailscale stays pre-installed with no saved login (`prepare-image.sh` clears `/var/lib/tailscale/*`), ready to sign in under **Device → Remote access (Tailscale)** (see [remote-access/README.md](remote-access/README.md)).
    - `channelbox-wifi-setup.service` starts its **`ChannelBox-<4HEX>`** Wi-Fi Setup Hotspot on HDMI and phone (or plays right away if a USB media drive is plugged in).

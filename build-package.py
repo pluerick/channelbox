@@ -19,7 +19,7 @@ files=sorted(sources())
 required=('app/package.json','app/src/server.mjs','app/scripts/configure-device.mjs',
  'app/scripts/make-demo.mjs','pi/agent.py','pi/guide_stream.py','pi/infrared.py','pi/channelbox-overlay.lua',
  'app/device/channelbox-guide.lua','pi/media-helper.py','pi/smb-helper.py','pi/prepare-ir.sh',
- 'pi/wifi-setup.py','pi/ensure-identity.sh','pi/prepare-image.sh','pi/update-helper.py')
+ 'pi/wifi-setup.py','pi/ensure-identity.sh','pi/prepare-image.sh','pi/update-helper.py','pi/power-helper.py','pi/tailscale-helper.py')
 packaged={file.relative_to(ROOT).as_posix() for file in files if 'test' not in file.relative_to(ROOT).parts}
 missing=set(required)-packaged
 if missing:raise SystemExit('Missing installation files: '+', '.join(sorted(missing)))
@@ -27,7 +27,7 @@ with tarfile.open(TAR,'w:gz') as archive:
  for file in files:
   if 'test' in file.relative_to(ROOT).parts:continue
   data=content(file);info=tarfile.TarInfo(file.relative_to(ROOT).as_posix())
-  info.size=len(data);info.mode=0o755 if file.suffix=='.sh' or file.name in ('media-helper.py','smb-helper.py','wifi-setup.py','update-helper.py') else 0o644
+  info.size=len(data);info.mode=0o755 if file.suffix=='.sh' or file.name in ('media-helper.py','smb-helper.py','wifi-setup.py','update-helper.py','power-helper.py','tailscale-helper.py') else 0o644
   archive.addfile(info,io.BytesIO(data))
 with zipfile.ZipFile(ZIP,'w',zipfile.ZIP_DEFLATED) as archive:
  for file in [*(ROOT/name for name in ROOT_FILES),*files]:

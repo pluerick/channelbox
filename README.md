@@ -1,4 +1,4 @@
-# ChannelBox standalone — 0.5.31
+# ChannelBox standalone — 0.5.32
 
 ## Hardware and soldering
 
@@ -7,6 +7,9 @@
 - [Jellyfin Live TV bridge](jellyfin/README.md): run ChannelBox's 200-channel
   dial directly inside an existing Jellyfin server with M3U + XMLTV + Intel
   VAAPI/QSV transcoding (supports HEVC/AV1/4K with no conversion needed).
+- [Remote access (Tailscale + read-only SMB)](remote-access/README.md): stream
+  your media share securely to ChannelBox Pis anywhere with zero open router
+  ports.
 - [Model 1 - compact enclosure](hardware/enclosures/model-1-compact/README.md):
   enlarged recessed SD-card opening, 88 x 68 x 38 mm.
 - [Model 2 - retro cable box](hardware/enclosures/model-2-cable-box/README.md):
@@ -68,7 +71,7 @@ See **UPGRADE.md** for the exact Windows and PuTTY commands. Migration carries
 over the H.264 catalog, approvals, saved SMB credentials, phone pairing,
 weather ZIP, IR mappings, and existing physical-button/audio configuration.
 
-The phone address is **http://channelbox-&lt;xxxx&gt;.local:8778/** (or **http://&lt;pi-ip&gt;:8778/**, or `/remote` for the phone-only view). App and display both report **0.5.31**.
+The phone address is **http://channelbox-&lt;xxxx&gt;.local:8778/** (or **http://&lt;pi-ip&gt;:8778/**, or `/remote` for the phone-only view). App and display both report **0.5.32**.
 
 New devices automatically receive a unique `channelbox-XXXX` hostname derived from the Pi board serial and start a **`ChannelBox-XXXX`** Wi-Fi Setup Hotspot on HDMI whenever no home Wi-Fi connection is available (see **NEW-DEVICE.md**).
 

@@ -30,7 +30,7 @@ try:
 except ImportError:
     GuideStreamServer = None
 
-CLIENT_VERSION = '0.5.31'
+CLIENT_VERSION = '0.5.32'
 WIFI_STATUS_PATH = Path('/run/channelbox-wifi/status.json')
 POWER_HELPER = '/opt/channelbox/pi/power-helper.py'
 
@@ -91,12 +91,13 @@ def request_json(base, path, token=None, data=None, timeout=4):
 def local_hosts(base):
     hostname = socket.gethostname().lower()
     hosts = {'localhost', '127.0.0.1', '::1', hostname, hostname + '.local'}
-    try:
-        target = urllib.parse.urlsplit(base)
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-            probe.connect(('192.0.2.1',9))  # Route lookup only; no packets are sent.
-            hosts.add(probe.getsockname()[0])
-    except OSError: pass
+    for probe_ip in ('192.0.2.1', '100.100.100.100'):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.connect((probe_ip, 9))  # Route lookup only; no packets are sent.
+                hosts.add(probe.getsockname()[0])
+        except OSError:
+            pass
     return hosts
 
 class Mpv:
@@ -993,7 +994,7 @@ def handler_for(agent):
                 headers['Origin'] = agent.base
             try:
                 request = urllib.request.Request(agent.base + self.path, data=payload, headers=headers, method=self.command)
-                try: upstream = OPENER.open(request, timeout=30 if path == '/api/guide-music' else (25 if path in ('/api/update/check', '/api/update/install') else 15))
+                try: upstream = OPENER.open(request, timeout=30 if path in ('/api/guide-music', '/api/tailscale/connect', '/api/tailscale/disconnect') else (25 if path in ('/api/update/check', '/api/update/install') else 15))
                 except urllib.error.HTTPError as error: upstream = error
                 with upstream:
                     body = upstream.read(32 * 1024 * 1024 + 1)

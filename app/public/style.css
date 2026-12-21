@@ -42,3 +42,6 @@ body.remote-only .remote-utility-row{margin:0;flex-shrink:0}
 body.remote-only .remote-utility-row button{padding:11px 6px;font-size:13px}
 .ir-extras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
 .ir-extras button{min-height:54px;font-size:14px}
+.footnote code{display:inline;font-size:11px}
+.tailscale-key-form{margin-top:12px}
+#tailscale-auth-link{font:12px ui-monospace,Consolas,monospace;color:#2f4c1c;word-break:break-all}

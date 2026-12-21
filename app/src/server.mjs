@@ -7,6 +7,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { readJSON, readLibraryCatalog, writeJSON } from './store.mjs';
 import { Scheduler } from './scheduler.mjs';
 import { Library, ignoredMediaPath } from './library.mjs';
@@ -97,7 +98,7 @@ async function readBinaryBody(req, maxBytes) {
 const local = address => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
 const equal = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA || path.join(root, 'runtime'), simulate = false, remote = process.env.CHANNELBOX_DEVICE === '1', guideOptions = {}, storage:providedStorage, publicHosts = [], deferInitialSave = false, network: providedNetwork, vault: providedVault, fetchUpdate, startUpdate, systemPower, isOnline, updateStatusFile = UPDATE_STATUS_FILE } = {}) {
+export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA || path.join(root, 'runtime'), simulate = false, remote = process.env.CHANNELBOX_DEVICE === '1', guideOptions = {}, storage:providedStorage, publicHosts = [], deferInitialSave = false, network: providedNetwork, vault: providedVault, fetchUpdate, startUpdate, systemPower, tailscale, isOnline, updateStatusFile = UPDATE_STATUS_FILE } = {}) {
   const stateFile = path.join(dataDir, 'state.json');
   const catalogFile = path.join(dataDir, 'catalog.json');
   const guideMusicFile = path.join(dataDir, 'guide-music.mp3');
@@ -286,6 +287,43 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
       return { state: 'idle' };
     }
   }
+  async function runTailscaleHelper(payload, sensitive = [], timeout = 30000) {
+    if (tailscale) return await tailscale(payload);
+    if (!remote || process.platform !== 'linux') {
+      if (payload?.action === 'status') {
+        return { ok: true, supported: false, installed: false, state: 'unsupported', connected: false, ip: '', hostname: '', dnsName: '', tailnet: '', authUrl: '', version: '' };
+      }
+      throw Object.assign(new Error('Remote access (Tailscale) is only available on the Raspberry Pi.'), { status: 400 });
+    }
+    const helper = process.env.CHANNELBOX_TAILSCALE_HELPER || '/opt/channelbox/pi/tailscale-helper.py';
+    return await new Promise((resolve, reject) => {
+      const child = spawn('sudo', ['-n', helper], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      let stdout = '', stderr = '', done = false;
+      const timer = setTimeout(() => {
+        if (!done) { done = true; child.kill(); reject(new Error('Tailscale helper timed out.')); }
+      }, timeout);
+      timer.unref?.();
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
+      child.stdout.on('data', chunk => { stdout = (stdout + chunk).slice(-65536); });
+      child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-8192); });
+      child.on('error', () => {
+        clearTimeout(timer);
+        if (!done) { done = true; reject(new Error('Tailscale helper could not start.')); }
+      });
+      child.on('close', code => {
+        clearTimeout(timer);
+        if (done) return;
+        done = true;
+        let parsed = null;
+        try { parsed = JSON.parse(stdout.trim() || '{}'); } catch {}
+        if (code === 0 && parsed?.ok) resolve(parsed);
+        else reject(new Error(diagnosticText(parsed?.error || stderr || `Tailscale helper exit code: ${code}`, sensitive)));
+      });
+      child.stdin.on('error', () => {});
+      child.stdin.end(JSON.stringify(payload));
+    });
+  }
   function publishLibrary(){
     clearTimeout(poolTimer);poolTimer=null;if(closing)return;
     lastPoolSync=Date.now();controller.syncPool();save({ catalog: true });notifyDevice();
@@ -388,7 +426,9 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   }
   const hasNetworkConnection = () => typeof isOnline === 'function'
     ? Boolean(isOnline())
-    : currentAddresses().some(ip => ip !== '10.42.0.1');
+    : Object.entries(os.networkInterfaces()).some(
+        ([name, list]) => name !== 'tailscale0' && (list || []).some(i => i && i.family === 'IPv4' && !i.internal && i.address !== '10.42.0.1')
+      );
   function guideSnapshot() {
     const status = snapshot();
     const windowStart = Math.floor(status.now / 1800000) * 1800000;
@@ -565,6 +605,15 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
           const result = await launchUpdateInstaller();
           return reply(res, 202, { ok: true, ...result });
         }
+        if (endpoint === '/api/tailscale/connect') {
+          const authKey = typeof data.authKey === 'string' ? data.authKey.trim() : '';
+          const result = await runTailscaleHelper({ action: 'connect', authKey }, authKey ? [authKey] : [], 32000);
+          return reply(res, 200, result);
+        }
+        if (endpoint === '/api/tailscale/disconnect') {
+          const result = await runTailscaleHelper({ action: 'disconnect' }, [], 20000);
+          return reply(res, 200, result);
+        }
         if (endpoint === '/api/subtitles') {
           if (typeof data.enabled === 'boolean') settings.subtitles = data.enabled;
           else if (data.toggle === true) settings.subtitles = !settings.subtitles;
@@ -667,6 +716,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
         if(endpoint==='/api/guide')return reply(res,200,guideSnapshot());
         if(endpoint==='/api/storage')return reply(res,200,url.searchParams.has('path')?await storage.browse(url.searchParams.get('path')):await storage.roots());
         if (endpoint === '/api/update/status') return reply(res, 200, await readUpdateStatus());
+        if (endpoint === '/api/tailscale') return reply(res, 200, await runTailscaleHelper({ action: 'status' }, [], 10000));
         if (endpoint === '/api/library') return reply(res, 200, { sources: publicSources(),
           items: library.items.map(m => ({ ...m, allowed: library.approved(m) })) });
         return reply(res, 404, { error: 'No such API.' });
