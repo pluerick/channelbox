@@ -73,24 +73,6 @@ if ! command -v tailscale >/dev/null; then
   sudo sh "$cb_temp/tailscale-install.sh"
   rm -f -- "$cb_temp/tailscale-install.sh"
 fi
-if command -v tailscale >/dev/null; then
-  cb_ts_dropin=/etc/systemd/system/tailscaled.service.d/channelbox-memory.conf
-  cb_ts_conf=$'[Service]\nEnvironment="GOMEMLIMIT=32MiB"\nEnvironment="GOGC=25"\n'
-  cb_ts_changed=false
-  if [[ ! -f "$cb_ts_dropin" ]] || [[ "$(cat "$cb_ts_dropin" 2>/dev/null)" != "$cb_ts_conf" ]]; then
-    sudo install -d -m 0755 /etc/systemd/system/tailscaled.service.d
-    printf '%s' "$cb_ts_conf" | sudo tee "$cb_ts_dropin" >/dev/null
-    sudo systemctl daemon-reload
-    cb_ts_changed=true
-  fi
-  sudo systemctl enable --now tailscaled.service 2>/dev/null || true
-  if $cb_ts_changed; then
-    sudo systemctl restart tailscaled.service 2>/dev/null || true
-  fi
-fi
-for cb_timer in apt-daily.timer apt-daily-upgrade.timer; do
-  sudo systemctl disable --now "$cb_timer" 2>/dev/null || true
-done
 "$cb_node" --check "$cb_root/app/src/server.mjs"
 "$cb_node" --input-type=module - "$cb_root" <<'JS'
 import path from 'node:path';
@@ -323,9 +305,28 @@ printf 'vm.swappiness=20\nvm.vfs_cache_pressure=150\n' | sudo tee /etc/sysctl.d/
 sudo sysctl -p /etc/sysctl.d/90-channelbox-vm.conf >/dev/null 2>&1 || true
 printf '[Journal]\nStorage=persistent\nSystemMaxUse=32M\n' | sudo tee /etc/systemd/journald.conf.d/90-channelbox-persistent.conf >/dev/null
 printf '[Manager]\nRuntimeWatchdogSec=15s\n' | sudo tee /etc/systemd/system.conf.d/90-channelbox-watchdog.conf >/dev/null
+cb_ts_changed=false
+if command -v tailscale >/dev/null; then
+  cb_ts_dropin=/etc/systemd/system/tailscaled.service.d/channelbox-memory.conf
+  printf '[Service]\nEnvironment="GOMEMLIMIT=32MiB"\nEnvironment="GOGC=25"\n' > "$cb_temp/tailscale-memory.conf"
+  if [[ ! -f "$cb_ts_dropin" ]] || ! cmp -s "$cb_temp/tailscale-memory.conf" "$cb_ts_dropin"; then
+    sudo install -d -m 0755 /etc/systemd/system/tailscaled.service.d
+    sudo install -m 0644 "$cb_temp/tailscale-memory.conf" "$cb_ts_dropin"
+    cb_ts_changed=true
+  fi
+fi
+for cb_timer in apt-daily.timer apt-daily-upgrade.timer; do
+  sudo systemctl disable --now "$cb_timer" 2>/dev/null || true
+done
 sudo systemctl disable --now bluetooth.service 2>/dev/null || true
 sudo /usr/sbin/iw dev wlan0 set power_save off 2>/dev/null || true
 sudo systemctl daemon-reload
+if command -v tailscale >/dev/null; then
+  sudo systemctl enable --now tailscaled.service 2>/dev/null || true
+  if $cb_ts_changed; then
+    sudo systemctl restart tailscaled.service 2>/dev/null || true
+  fi
+fi
 sudo systemctl enable --now avahi-daemon channelbox-identity.service channelbox-wifi-setup.service channelbox.service channelbox-client.service
 sudo systemctl restart channelbox-wifi-setup.service 2>/dev/null || true
 python3 - <<'PY'

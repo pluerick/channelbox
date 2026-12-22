@@ -77,5 +77,14 @@ class StandaloneInstallTests(unittest.TestCase):
         self.assertIn('GOGC=25', SOURCE)
         self.assertIn('apt-daily.timer', SOURCE)
         self.assertIn('apt-daily-upgrade.timer', SOURCE)
+        self.assertIn('cmp -s "$cb_temp/tailscale-memory.conf" "$cb_ts_dropin"', SOURCE)
+        self.assertLess(
+            SOURCE.index('sudo systemctl stop channelbox-client.service'),
+            SOURCE.index('tailscaled.service.d/channelbox-memory.conf'),
+        )
+        self.assertLess(
+            SOURCE.index('sudo systemctl stop channelbox.service'),
+            SOURCE.index('sudo systemctl daemon-reload'),
+        )
 
 if __name__=='__main__':unittest.main()
