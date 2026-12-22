@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1120" viewBox="0 0 1500 1120">
+<rect width="1500" height="1120" fill="#f6f4ed"/>
+<!-- Text sizes are explicit so the PNG and browser SVG agree. -->
+<text x="750" y="60" font-family="Segoe UI,Arial,sans-serif" font-size="40" font-weight="700" fill="#182b2d" text-anchor="middle">IR RECEIVER: EYE FACES YOU</text>
+<text x="750" y="105" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#182b2d" text-anchor="middle">Bare TSOP4838 • rounded eye toward you • legs pointing DOWN</text>
+<rect x="620" y="155" width="260" height="165" rx="24" fill="#292c32"/>
+<ellipse cx="750" cy="230" rx="68" ry="60" fill="#10151d" stroke="#657185" stroke-width="5"/>
+<ellipse cx="730" cy="212" rx="17" ry="12" fill="#657185"/>
+<text x="1010" y="217" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#182b2d" text-anchor="middle">FRONT VIEW</text>
+<text x="1010" y="253" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#182b2d" text-anchor="middle">Not from behind</text>
+<path d="M650 320 V365 Q650 395 270 420 V445" fill="none" stroke="#a26200" stroke-width="11"/>
+<text x="650" y="349" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#ffffff" text-anchor="middle">1</text>
+<rect x="60" y="445" width="420" height="185" rx="15" fill="white" stroke="#a26200" stroke-width="4"/>
+<text x="270" y="482" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#a26200" text-anchor="middle">LEFT LEG</text>
+<text x="270" y="522" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#a26200" text-anchor="middle">OUT / GPIO23</text>
+<text x="270" y="565" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#182b2d" text-anchor="middle">Pi physical pin 16</text>
+<text x="270" y="605" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#182b2d" text-anchor="middle">LOWER row • 8th from LEFT</text>
+<path d="M750 320 V365 Q750 395 750 420 V445" fill="none" stroke="#2563b8" stroke-width="11"/>
+<text x="750" y="349" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#ffffff" text-anchor="middle">2</text>
+<rect x="540" y="445" width="420" height="185" rx="15" fill="white" stroke="#2563b8" stroke-width="4"/>
+<text x="750" y="482" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#2563b8" text-anchor="middle">MIDDLE LEG</text>
+<text x="750" y="522" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#2563b8" text-anchor="middle">GROUND / GND</text>
+<text x="750" y="565" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#182b2d" text-anchor="middle">Pi physical pin 6</text>
+<text x="750" y="605" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#182b2d" text-anchor="middle">LOWER row • 3rd from LEFT</text>
+<path d="M850 320 V365 Q850 395 1230 420 V445" fill="none" stroke="#be3636" stroke-width="11"/>
+<text x="850" y="349" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#ffffff" text-anchor="middle">3</text>
+<rect x="1020" y="445" width="420" height="185" rx="15" fill="white" stroke="#be3636" stroke-width="4"/>
+<text x="1230" y="482" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#be3636" text-anchor="middle">RIGHT LEG</text>
+<text x="1230" y="522" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#be3636" text-anchor="middle">POWER / 3.3 V</text>
+<text x="1230" y="565" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#182b2d" text-anchor="middle">Pi physical pin 1</text>
+<text x="1230" y="605" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#182b2d" text-anchor="middle">UPPER row • 1st from LEFT</text>
+<text x="750" y="687" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#182b2d" text-anchor="middle">PI PAD MAP — MATCH YOUR ORIGINAL ENCLOSURE PHOTO</text>
+<text x="750" y="721" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#182b2d" text-anchor="middle">PCB underside faces you • HDMI/USB edge above • gold pad cluster at LEFT</text>
+<rect x="65" y="748" width="1370" height="242" rx="16" fill="#e4eee4" stroke="#40664e" stroke-width="3"/>
+<text x="750" y="780" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#182b2d" text-anchor="middle">HDMI / USB EDGE ↑     •     GPIO holes enlarged below (not to scale)</text>
+<text x="92" y="836" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#182b2d" text-anchor="start">UPPER</text>
+<text x="92" y="913" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#182b2d" text-anchor="start">LOWER</text>
+<text x="240" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">1</text>
+<circle cx="240" cy="840" r="21" fill="#be3636" stroke="#be3636" stroke-width="3"/>
+<text x="240" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#ffffff" text-anchor="middle">1</text>
+<circle cx="240" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="240" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">2</text>
+<text x="298" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">2</text>
+<circle cx="298" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="298" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">3</text>
+<circle cx="298" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="298" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">4</text>
+<text x="356" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">3</text>
+<circle cx="356" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="356" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">5</text>
+<circle cx="356" cy="911" r="21" fill="#2563b8" stroke="#2563b8" stroke-width="3"/>
+<text x="356" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#ffffff" text-anchor="middle">6</text>
+<text x="414" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">4</text>
+<circle cx="414" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="414" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">7</text>
+<circle cx="414" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="414" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">8</text>
+<text x="472" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">5</text>
+<circle cx="472" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="472" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">9</text>
+<circle cx="472" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="472" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">10</text>
+<text x="530" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">6</text>
+<circle cx="530" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="530" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">11</text>
+<circle cx="530" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="530" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">12</text>
+<text x="588" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">7</text>
+<circle cx="588" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="588" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">13</text>
+<circle cx="588" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="588" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">14</text>
+<text x="646" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">8</text>
+<circle cx="646" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="646" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">15</text>
+<circle cx="646" cy="911" r="21" fill="#a26200" stroke="#a26200" stroke-width="3"/>
+<text x="646" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#ffffff" text-anchor="middle">16</text>
+<text x="704" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">9</text>
+<circle cx="704" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="704" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">17</text>
+<circle cx="704" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="704" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">18</text>
+<text x="762" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">10</text>
+<circle cx="762" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="762" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">19</text>
+<circle cx="762" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="762" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">20</text>
+<text x="820" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">11</text>
+<circle cx="820" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="820" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">21</text>
+<circle cx="820" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="820" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">22</text>
+<text x="878" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">12</text>
+<circle cx="878" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="878" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">23</text>
+<circle cx="878" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="878" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">24</text>
+<text x="936" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">13</text>
+<circle cx="936" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="936" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">25</text>
+<circle cx="936" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="936" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">26</text>
+<text x="994" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">14</text>
+<circle cx="994" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="994" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">27</text>
+<circle cx="994" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="994" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">28</text>
+<text x="1052" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">15</text>
+<circle cx="1052" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="1052" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">29</text>
+<circle cx="1052" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="1052" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">30</text>
+<text x="1110" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">16</text>
+<circle cx="1110" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="1110" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">31</text>
+<circle cx="1110" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="1110" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">32</text>
+<text x="1168" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">17</text>
+<circle cx="1168" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="1168" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">33</text>
+<circle cx="1168" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="1168" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">34</text>
+<text x="1226" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">18</text>
+<circle cx="1226" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="1226" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">35</text>
+<circle cx="1226" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="1226" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">36</text>
+<text x="1284" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">19</text>
+<circle cx="1284" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="1284" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">37</text>
+<circle cx="1284" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="1284" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">38</text>
+<text x="1342" y="805" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#53615e" text-anchor="middle">20</text>
+<circle cx="1342" cy="840" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="1342" y="846" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">39</text>
+<circle cx="1342" cy="911" r="12" fill="#ffffff" stroke="#7f9587" stroke-width="3"/>
+<text x="1342" y="917" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#354c3e" text-anchor="middle">40</text>
+<text x="750" y="967" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#182b2d" text-anchor="middle">Small grey numbers above = column counted from LEFT; numbers inside holes = PHYSICAL pins.</text>
+<text x="750" y="1032" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#182b2d" text-anchor="middle">GPIO23 is PHYSICAL PIN 16 — it is not physical pin 23.</text>
+<text x="750" y="1076" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#182b2d" text-anchor="middle">Unplug power before soldering. Use 3.3 V, not the 5 V pins. Other receiver models may differ.</text>
+</svg>

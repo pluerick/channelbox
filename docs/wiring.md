@@ -1,5 +1,27 @@
 # Pi Zero 2 W soldering diagram
 
+## IR quick reference — EYE FACES YOU
+
+Hold the **bare TSOP4838 with its rounded eye facing you and all three legs pointing DOWN**.
+
+![IR receiver front view: left signal to physical 16, middle ground to physical 6, right 3.3 V to physical 1; enlarged underside Pi pad map](images/ir-eye-facing-you.png)
+
+[Open the large IR illustration](images/ir-eye-facing-you.png) · [Scalable SVG](images/ir-eye-facing-you.svg)
+
+| Leg, viewed from the eye/front | Wire to the Pi | In the original upside-down enclosure photo |
+| --- | --- | --- |
+| **LEFT** — receiver pin 1 / OUT | **GPIO23, physical pin 16** | **LOWER row, 8th hole from LEFT** |
+| **MIDDLE** — receiver pin 2 / GND | **Ground, physical pin 6** | **LOWER row, 3rd hole from LEFT** |
+| **RIGHT** — receiver pin 3 / VS | **3.3 V, physical pin 1** | **UPPER row, 1st hole from LEFT** |
+
+**GPIO23 is not physical pin 23.** The supply goes to **3.3 V**, not a 5 V pad.
+Disconnect power before soldering. The row counts apply only to the original
+underside-up photo orientation described below; if you turn the board over or
+rotate it, use the physical pin numbers instead. This mapping is for the **bare
+TSOP4838**, not an arbitrary IR breakout module.
+
+## Installed-board photo and all controls
+
 This is the annotated photo of the installed ChannelBox board, with a separate
 ground pad for each button and the IR receiver. Numbers marked on the photo
 are **physical header pin numbers**. They are different from BCM GPIO numbers.
