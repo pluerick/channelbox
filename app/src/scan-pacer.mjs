@@ -10,14 +10,16 @@ export class ScanPacer {
   get paused(){return Boolean(this.shouldPause());}
   start(){this.readyAt=this.now()+this.startupMs;}
   interact(){this.quietUntil=this.now()+this.quietMs;}
-  async wait(){
+  async wait(signal=null){
+    const activeSignal=signal?AbortSignal.any([this.abort.signal,signal]):this.abort.signal;
+    if(activeSignal.aborted)return false;
     try{
-      await this.sleep(this.pauseMs,undefined,{signal:this.abort.signal});
+      await this.sleep(this.pauseMs,undefined,{signal:activeSignal});
       while(this.shouldPause()||this.now()<Math.max(this.readyAt,this.quietUntil)){
         const ms=this.shouldPause()?500:Math.min(200,Math.max(this.readyAt,this.quietUntil)-this.now());
-        await this.sleep(ms,undefined,{signal:this.abort.signal});
+        await this.sleep(ms,undefined,{signal:activeSignal});
       }
-      return !this.abort.signal.aborted;
+      return !activeSignal.aborted;
     }catch(error){if(error.name==='AbortError')return false;throw error;}
   }
   close(){this.abort.abort();}

@@ -805,3 +805,57 @@ test('Last, Guide, live Closed Captions toggle, and safe system power endpoints 
   const pc = await fixture(t, { remote: false });
   assert.equal((await pc.post('/api/system/power', { action: 'poweroff' })).status, 400);
 });
+
+test('POST /api/scan/stop cancels an active scan, preserves indexed videos, unlocks sources, and allows rescanning', async t => {
+  const mediaDir = await fs.mkdtemp(path.join(os.tmpdir(), 'channelbox-stop-scan-'));
+  const otherDir = await fs.mkdtemp(path.join(os.tmpdir(), 'channelbox-stop-scan-other-'));
+  t.after(async () => {
+    await fs.rm(mediaDir, { recursive: true, force: true });
+    await fs.rm(otherDir, { recursive: true, force: true });
+  });
+  await fs.writeFile(path.join(mediaDir, 'a-first.mp4'), Buffer.alloc(128));
+  await fs.writeFile(path.join(mediaDir, 'b-second.mp4'), Buffer.alloc(128));
+
+  const { app, post } = await fixture(t, { remote: false });
+  let secondStartedResolve;
+  const secondStarted = new Promise(resolve => { secondStartedResolve = resolve; });
+  let probes = 0;
+  let blockSecond = true;
+  app.library.probeMedia = async (file, _ffprobe, { signal } = {}) => {
+    probes++;
+    if (blockSecond && probes === 2) {
+      secondStartedResolve();
+      return await new Promise((_resolve, reject) => {
+        if (signal?.aborted) return reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+        signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
+      });
+    }
+    return { codec: 'h264', duration: 600, width: 1280, height: 720, metadataVersion: 1 };
+  };
+
+  app.library.add(mediaDir, true);
+  assert.equal((await post('/api/scan', {})).status, 202);
+  await secondStarted;
+
+  assert.equal(app.library.status.running, true);
+  assert.equal((await post('/api/source', { type: 'local', path: otherDir, approved: true })).status, 409);
+
+  const stopRes = await post('/api/scan/stop', {});
+  assert.equal(stopRes.status, 200);
+  const stopBody = await stopRes.json();
+  assert.equal(stopBody.ok, true);
+  assert.equal(stopBody.stopped, true);
+  assert.equal(app.library.status.running, false);
+  assert.equal(app.library.items.length, 1);
+  assert.equal(app.library.status.errors.length, 0);
+
+  // Immediately unlocked: adding another source works right away and future scans complete normally.
+  blockSecond = false;
+  assert.equal((await post('/api/source', { type: 'local', path: otherDir, approved: true })).status, 200);
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline && (app.library.status.running || app.library.items.length < 2)) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.equal(app.library.status.running, false);
+  assert.equal(app.library.items.length, 2);
+});

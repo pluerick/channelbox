@@ -152,7 +152,7 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
   const deviceWaiters = new Set();
   const notifyDevice = () => { for (const wake of deviceWaiters) wake(); deviceWaiters.clear(); };
   const scanPacer=remote?new ScanPacer({ quietMs: 4000, shouldPause: () => !manualScan && controller.power && scheduler.data.pool.length > 0 }):null;
-  if(scanPacer){library.beforeProbe=()=>scanPacer.wait();library.scanPaused=()=>scanPacer.paused;}
+  if(scanPacer){library.beforeProbe=signal=>scanPacer.wait(signal);library.scanPaused=()=>scanPacer.paused;}
   const player = remote ? new DevicePlayer() : new Player(root, settings);
   if (remote) player.onChange = notifyDevice;
   controller = new Controller(scheduler, library, player, () => {if(!saveTimer){saveTimer=setTimeout(()=>{saveTimer=null;save();},250);saveTimer.unref();}}, saved);
@@ -644,6 +644,18 @@ export function createApp({ root = ROOT, dataDir = process.env.CHANNELBOX_DATA |
           await player.fullscreen(); controller.lastKey = null; save(); return reply(res, 200, { ok: true });
         }
         if (endpoint === '/api/scan') { if (configuring) return reply(res, 409, { error: 'Wait for the source to finish saving.' }); void scan({ manual: true }); return reply(res, 202, { ok: true }); }
+        if (endpoint === '/api/scan/stop') {
+          deferredScan = false;
+          library.cancelScan();
+          if (scanPromise) {
+            let timer;
+            await Promise.race([
+              scanPromise,
+              new Promise(resolve => { timer = setTimeout(resolve, 5000); timer.unref?.(); }),
+            ]).finally(() => clearTimeout(timer));
+          }
+          return reply(res, 200, { ok: true, stopped: !library.status.running, scan: library.status });
+        }
         if (endpoint === '/api/source/test') {
           const existing = data.id ? library.sources.find(s => s.id === data.id) : null;
           if (data.id && !existing) throw new Error('Source not found.');

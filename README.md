@@ -1,4 +1,4 @@
-# ChannelBox standalone — 0.5.33
+# ChannelBox standalone — 0.5.34
 
 ## Hardware and soldering
 
@@ -71,7 +71,7 @@ See **UPGRADE.md** for the exact Windows and PuTTY commands. Migration carries
 over the H.264 catalog, approvals, saved SMB credentials, phone pairing,
 weather ZIP, IR mappings, and existing physical-button/audio configuration.
 
-The phone address is **http://channelbox-&lt;xxxx&gt;.local:8778/** (or **http://&lt;pi-ip&gt;:8778/**, or `/remote` for the phone-only view). App and display both report **0.5.33**.
+The phone address is **http://channelbox-&lt;xxxx&gt;.local:8778/** (or **http://&lt;pi-ip&gt;:8778/**, or `/remote` for the phone-only view). App and display both report **0.5.34**.
 
 New devices automatically receive a unique `channelbox-XXXX` hostname derived from the Pi board serial and start a **`ChannelBox-XXXX`** Wi-Fi Setup Hotspot on HDMI whenever no home Wi-Fi connection is available (see **NEW-DEVICE.md**).
 

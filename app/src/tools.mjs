@@ -14,11 +14,11 @@ export function findTool(name, root) {
   return paths.filter(Boolean).find(p => fs.existsSync(p)) || null;
 }
 
-export async function probe(file, ffprobe, {background=false}={}) {
+export async function probe(file, ffprobe, {background=false,signal}={}) {
   if (!ffprobe) throw new Error('ffprobe is missing. Run the Pi installer or add ffprobe to the Windows PATH.');
   const task = exec(ffprobe, ['-v', 'error', '-threads','1', '-show_entries',
     'format=duration:format_tags:stream=codec_type,codec_name,width,height:stream_tags', '-of', 'json', file],
-    { timeout: 45000, maxBuffer: 1024 * 1024, windowsHide: true });
+    { timeout: 45000, maxBuffer: 1024 * 1024, windowsHide: true, ...(signal ? { signal } : {}) });
   if(background&&process.platform==='linux'&&task.child?.pid){
     try{os.setPriority(task.child.pid,10);}catch{} // Exit races need no retry.
   }

@@ -99,6 +99,10 @@ function render() {
   $('scan-status').hidden = !state.scan.running && !state.scan.errors.length;
   $('scan-status').textContent = state.scan.running ? `Scanning · ${state.scan.checked} videos checked · ${state.scan.current}` : state.scan.errors.slice(0, 4).join('\n');
   $('rescan').disabled = state.scan.running; $('rescan').textContent = state.scan.running ? 'Scanning…' : 'Rescan sources';
+  if ($('stop-scan')) {
+    $('stop-scan').hidden = !state.scan.running;
+    if (!state.scan.running) { $('stop-scan').disabled = false; $('stop-scan').textContent = 'Stop scan'; }
+  }
   const urls = development?['http://localhost:8780/']:state.controlUrls?.length ? state.controlUrls : state.addresses.map(ip => `http://${ip}:${location.port || '80'}`);
   $('addresses').innerHTML = urls.filter(url => /^https?:\/\//.test(url)).map(url => {
     const clean = url.replace(/\/$/, '');
@@ -529,6 +533,19 @@ $('media-list').addEventListener('change', async event => {
   catch (e) { toast(e.message); await loadLibrary(); }
 });
 $('rescan').addEventListener('click', async () => { try { await api('scan', {}); await poll(); } catch (e) { toast(e.message); } });
+$('stop-scan')?.addEventListener('click', async () => {
+  $('stop-scan').disabled = true;
+  $('stop-scan').textContent = 'Stopping…';
+  try {
+    await api('scan/stop', {});
+    toast('Scan stopped. Progress so far was saved.');
+    await poll();
+    await loadLibrary();
+  } catch (e) {
+    toast(e.message);
+    if ($('stop-scan')) { $('stop-scan').disabled = false; $('stop-scan').textContent = 'Stop scan'; }
+  }
+});
 $('make-demo').addEventListener('click', async () => { try { await api('demo', {}); await poll(); } catch (e) { toast(e.message); } });
 $('search').addEventListener('input', () => { mediaLimit = 100; renderMedia(); });
 $('more-media').addEventListener('click', () => { mediaLimit += 100; renderMedia(); });

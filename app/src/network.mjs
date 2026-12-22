@@ -52,17 +52,22 @@ export class NetworkShares {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^RCLONE_/i.test(key)));
     return { ...env, RCLONE_CONFIG: rcloneConfigPath(), ...extra };
   }
-  run(args, env, input, timeout = 120000) {
+  run(args, env, input, timeout = 120000, signal = null) {
     if (this.closed) return Promise.reject(new Error('ChannelBox is stopping.'));
+    if (signal?.aborted) return Promise.reject(Object.assign(new Error('Scan cancelled.'), { name: 'AbortError' }));
     return new Promise((resolve, reject) => {
       const child = this.spawnProcess(this.executable(), args, { windowsHide: true, env, stdio: ['pipe', 'pipe', 'pipe'] });
       this.processes.add(child); child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
-      let stdout = '', stderr = '', bytes = 0;
-      const timer = setTimeout(() => { child.kill(); reject(connectionError('timeout')); }, timeout);
-      child.stdout.on('data', chunk => { bytes += chunk.length; if (bytes > 64 * 1024 * 1024) { child.kill(); reject(new Error('The share listing is too large. Add a smaller subfolder.')); } else stdout += chunk; });
+      let stdout = '', stderr = '', bytes = 0, settled = false;
+      const cleanup = () => { clearTimeout(timer); if (signal) signal.removeEventListener('abort', onAbort); };
+      const fail = error => { if (settled) return; settled = true; cleanup(); this.processes.delete(child); reject(error); };
+      const onAbort = () => { child.kill(); fail(Object.assign(new Error('Scan cancelled.'), { name: 'AbortError' })); };
+      const timer = setTimeout(() => { child.kill(); fail(connectionError('timeout')); }, timeout);
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      child.stdout.on('data', chunk => { bytes += chunk.length; if (bytes > 64 * 1024 * 1024) { child.kill(); fail(new Error('The share listing is too large. Add a smaller subfolder.')); } else stdout += chunk; });
       child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-8192); });
-      child.on('error', () => { clearTimeout(timer); reject(new Error('The SMB helper could not start. Run setup again.')); });
-      child.on('close', code => { this.processes.delete(child); clearTimeout(timer); code === 0 ? resolve(stdout) : reject(connectionError(stderr || `Helper exit code: ${code}`, [...(this.secretValues.get(env) || []), input?.replace(/\r?\n$/, '')])); });
+      child.on('error', () => { fail(new Error('The SMB helper could not start. Run setup again.')); });
+      child.on('close', code => { if (settled) return; settled = true; cleanup(); this.processes.delete(child); code === 0 ? resolve(stdout) : reject(connectionError(stderr || `Helper exit code: ${code}`, [...(this.secretValues.get(env) || []), input?.replace(/\r?\n$/, '')])); });
       child.stdin.on('error', () => {}); child.stdin.end(input);
     });
   }
@@ -76,11 +81,11 @@ export class NetworkShares {
     this.secretValues.set(env, [password, obscured]); return env;
   }
   remote(source) { return `channelbox:${source.connection.share}${source.connection.folder ? `/${source.connection.folder}` : ''}`; }
-  async list(source, { recursive = true, password } = {}) {
+  async list(source, { recursive = true, password, signal } = {}) {
     if (this.closed) throw new Error('ChannelBox is stopping.');
     const env = await this.credentials(source, password);
     const output = await this.run(['lsjson', this.remote(source), '--files-only', '--no-mimetype', ...(recursive ? ['--recursive'] : []),
-      '--contimeout', '10s', '--timeout', '30s', '--retries', '1', '--low-level-retries', '1', '--log-level', 'ERROR'], env);
+      '--contimeout', '10s', '--timeout', '30s', '--retries', '1', '--low-level-retries', '1', '--log-level', 'ERROR'], env, undefined, 120000, signal);
     let entries;
     try { entries = JSON.parse(output); } catch { throw new Error('The SMB helper returned an invalid directory listing.'); }
     if (!Array.isArray(entries)) throw new Error('The SMB helper returned an invalid directory listing.');

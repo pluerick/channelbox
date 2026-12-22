@@ -23,6 +23,7 @@ export class Library {
     this.ffprobe = ffprobe; this.save = save; this.network = network; this.probeMedia = probeMedia;
     this.storage=storage;
     this.stopping=false;
+    this.scanAbort=null;
     this.status = { running: false, checked: 0, skipped:0, current: '', errors: [], finished: null };
   }
   data() { return { sources: this.sources, items: this.items, rejected:this.rejected }; }
@@ -35,7 +36,8 @@ export class Library {
     }
     return this._index.get(id);
   }
-  stop(){this.stopping=true;}
+  cancelScan(){this.scanAbort?.abort();}
+  stop(){this.stopping=true;this.scanAbort?.abort();}
   approved(item) {
     const source = this.sources.find(s => s.id === item.sourceId);
     return Boolean(item.codec?.toLowerCase() === 'h264' && source && source.enabled !== false && !(source.kind === 'usb' && source.online === false) && (item.approval ?? source.approved) && item.duration > 0);
@@ -96,6 +98,10 @@ export class Library {
   }
   async scan() {
     if (this.status.running||this.stopping) return;
+    const abort = new AbortController();
+    this.scanAbort = abort;
+    const { signal } = abort;
+    const aborted = () => this.stopping || signal.aborted;
     this.status = { running: true, checked: 0, skipped:0, current: '', errors: [], finished: null };
     const addError = message => { if (this.status.errors.length < 50) this.status.errors.push(message); };
     const old = new Map(this.items.map(m => [m.id, m]));
@@ -108,15 +114,16 @@ export class Library {
     };
     try {
       for (const source of this.sources.slice()) {
-        if(this.stopping)return;
+        if(aborted())return;
         if (source.enabled === false) continue;
         const seen = new Set(); let complete = true;
         try {
           if (source.type === 'smb') {
-            const entries = await this.network.list(source);
+            const entries = await this.network.list(source, { signal });
+            if(aborted())return;
             source.online = true; delete source.error;
             for (const entry of entries) {
-              if(this.stopping)return;
+              if(aborted())return;
               if (!safeRelative(entry.Path) || !extensions.has(path.posix.extname(entry.Path).toLowerCase())) continue;
               if(ignoredMediaPath(entry.Path)||ignoredMediaPath(source.path)){this.status.skipped++;continue;}
               const file = `${source.path}/${entry.Path.split('/').map(encodeURIComponent).join('/')}`;
@@ -125,16 +132,17 @@ export class Library {
               const previous = old.get(id)||rejected.get(id); this.status.checked++; this.status.current = path.posix.basename(entry.Path);
               if(cachedRejection(id,size,mtime))continue;
               if (previous?.metadataVersion === 1 && Number.isFinite(mtime) && previous.mtime === mtime && previous.size === size && previous.duration > 0) { previous.online = true; continue; }
-              if((this.beforeProbe&&await this.beforeProbe()===false)||this.stopping)return;
+              if((this.beforeProbe&&await this.beforeProbe(signal)===false)||aborted())return;
               const item = { id, path: file, remotePath: entry.Path, sourceId: source.id, title: path.posix.basename(entry.Path, path.posix.extname(entry.Path)),
                 approval: previous?.approval ?? null, size, mtime, online: true };
-              try { Object.assign(item, metadataFromTags({}, entry.Path), await this.probeMedia(await this.playbackPath(item), this.ffprobe,{background:Boolean(this.beforeProbe)})); }
+              try { Object.assign(item, metadataFromTags({}, entry.Path), await this.probeMedia(await this.playbackPath(item), this.ffprobe,{background:Boolean(this.beforeProbe),signal})); }
               catch {
-                if(this.stopping)return;
+                if(aborted())return;
                 if(previous)for(const key of ['duration','codec','width','height','metadata'])if(previous[key]!==undefined)item[key]=previous[key];
                 item.metadataVersion=0;
                 item.error = 'Could not read video metadata from the share. Check the connection and video tools.'; addError(`${file}: ${item.error}`);
               }
+              if(aborted())return;
               this.record(item);
               if (this.status.checked % 100 === 0) this.save();
             }
@@ -146,7 +154,7 @@ export class Library {
           await fs.access(source.path);
           source.online = true; delete source.error;
           const visit = async file => {
-            if(this.stopping)return;
+            if(aborted())return;
             if(ignoredMediaPath(file)){this.status.skipped++;return;}
             let stat;
             try { stat = await fs.lstat(file); }
@@ -156,7 +164,7 @@ export class Library {
               let children;
               try { children = await fs.readdir(file, { withFileTypes: true }); }
               catch (e) { complete = false; addError(`${file}: ${e.message}`); return; }
-              for (const child of children){if(this.stopping)return;await visit(path.join(file, child.name));}
+              for (const child of children){if(aborted())return;await visit(path.join(file, child.name));}
               return;
             }
             if (!stat.isFile() || !extensions.has(path.extname(file).toLowerCase())) return;
@@ -167,30 +175,32 @@ export class Library {
             if (previous?.metadataVersion === 1 && previous.size === stat.size && previous.mtime === stat.mtimeMs && previous.duration > 0) {
               previous.online = true; return;
             }
-            if((this.beforeProbe&&await this.beforeProbe()===false)||this.stopping)return;
+            if((this.beforeProbe&&await this.beforeProbe(signal)===false)||aborted())return;
             const item = { id, path: file, sourceId: source.id, title: path.basename(file, path.extname(file)),
               approval: previous?.approval ?? null, size: stat.size, mtime: stat.mtimeMs, online: true };
-            try { Object.assign(item, metadataFromTags({}, file), await this.probeMedia(file, this.ffprobe,{background:Boolean(this.beforeProbe)})); }
+            try { Object.assign(item, metadataFromTags({}, file), await this.probeMedia(file, this.ffprobe,{background:Boolean(this.beforeProbe),signal})); }
             catch (e) {
-              if(this.stopping)return;
+              if(aborted())return;
               if(previous)for(const key of ['duration','codec','width','height','metadata'])if(previous[key]!==undefined)item[key]=previous[key];
               item.metadataVersion=0;item.error = e.message; addError(`${file}: ${e.message}`);
             }
+            if(aborted())return;
             this.record(item);
             if (this.status.checked % 100 === 0) this.save();
           };
           await visit(source.path);
-          if(this.stopping)return;
+          if(aborted())return;
           if (complete) this.items = this.items.filter(m => m.sourceId !== source.id || seen.has(m.id));
           if (complete) this.rejected=this.rejected.filter(m=>m.sourceId!==source.id||seen.has(m.id));
         } catch (e) {
-          if(this.stopping)return;
+          if(aborted())return;
           source.online = false; source.error = e.message;
           this.items.filter(m => m.sourceId === source.id).forEach(m => { m.online = false; });
           addError(`${source.path}: ${e.message}`);
         }
       }
     } finally {
+      if (this.scanAbort === abort) this.scanAbort = null;
       this.status.running = false; this.status.current = ''; this.status.finished = Date.now(); this.save();
     }
   }
